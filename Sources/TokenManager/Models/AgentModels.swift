@@ -158,6 +158,7 @@ public struct AgentUsageSnapshot: Identifiable, Sendable {
     public let planName: String
     public let creditsLabel: String
     public let creditsValue: String
+    public let secondaryStatLabel: String
     public let resetCountText: String
     public let cost30dUSD: Double
     public let cost1dUSD: Double
@@ -185,6 +186,7 @@ public struct AgentUsageSnapshot: Identifiable, Sendable {
         planName: String,
         creditsLabel: String,
         creditsValue: String,
+        secondaryStatLabel: String = "本地会话",
         resetCountText: String,
         cost30dUSD: Double,
         cost1dUSD: Double,
@@ -209,6 +211,7 @@ public struct AgentUsageSnapshot: Identifiable, Sendable {
         self.planName = planName
         self.creditsLabel = creditsLabel
         self.creditsValue = creditsValue
+        self.secondaryStatLabel = secondaryStatLabel
         self.resetCountText = resetCountText
         self.cost30dUSD = cost30dUSD
         self.cost1dUSD = cost1dUSD
@@ -234,6 +237,7 @@ public struct AgentUsageSnapshot: Identifiable, Sendable {
             planName: planName,
             creditsLabel: creditsLabel,
             creditsValue: creditsValue,
+            secondaryStatLabel: secondaryStatLabel,
             resetCountText: resetCountText,
             cost30dUSD: cost30dUSD,
             cost1dUSD: cost1dUSD,

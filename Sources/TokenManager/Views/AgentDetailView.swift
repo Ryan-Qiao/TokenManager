@@ -132,7 +132,7 @@ struct AgentDetailView: View {
                             AgentIconView(kind: snapshot.kind, size: 30)
                             Spacer()
                             VStack(alignment: .trailing, spacing: 1) {
-                                Text("额度重置")
+                                Text(snapshot.secondaryStatLabel)
                                     .font(.system(size: 10))
                                     .foregroundStyle(.white.opacity(0.5))
                                 Text(snapshot.resetCountText)

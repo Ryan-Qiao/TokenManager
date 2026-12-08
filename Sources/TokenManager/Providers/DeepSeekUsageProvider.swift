@@ -149,6 +149,7 @@ public struct DeepSeekUsageProvider: UsageProvider {
             planName: planName,
             creditsLabel: "赠金余额",
             creditsValue: grantedText,
+            secondaryStatLabel: "接入方式",
             resetCountText: "官方 API",
             cost30dUSD: metrics.cost30dUSD,
             cost1dUSD: metrics.cost1dUSD,
