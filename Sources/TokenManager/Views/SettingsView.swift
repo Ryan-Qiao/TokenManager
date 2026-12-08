@@ -112,7 +112,7 @@ struct SettingsView: View {
 
                     GlassCard(padding: 12) {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("凭证与 M1 调试工具（Keychain）")
+                            Text("API 凭证管理（macOS Keychain）")
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(.white)
 
@@ -134,22 +134,6 @@ struct SettingsView: View {
                                 Text(savedToast)
                                     .font(.system(size: 11))
                                     .foregroundStyle(.green)
-                            }
-
-                            Divider().overlay(Color.white.opacity(0.08))
-
-                            HStack {
-                                Text("Grok 登录态降级演练")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(.white.opacity(0.75))
-                                Spacer()
-                                Button("切换模拟过期") {
-                                    appState.toggleSimulatedGrokExpiry()
-                                    appState.activeTab = .agent(.grok)
-                                    appState.isSettingsPresented = false
-                                }
-                                .font(.system(size: 11))
-                                .buttonStyle(.bordered)
                             }
                         }
                     }

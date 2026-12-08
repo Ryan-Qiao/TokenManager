@@ -126,16 +126,6 @@ public final class AppState {
         onCapsuleSummaryChanged?()
     }
 
-    public func toggleSimulatedGrokExpiry() {
-        guard let grok = snapshots[.grok] else { return }
-        if grok.health.isHealthy {
-            snapshots[.grok] = grok.withHealth(.sessionExpired(message: "Grok 网页登录态已过期，当前展示本地缓存快照。"))
-        } else {
-            snapshots[.grok] = grok.withHealth(.healthy)
-        }
-        onCapsuleSummaryChanged?()
-    }
-
     public func setLaunchAtLogin(_ enabled: Bool) {
         launchAtLogin = enabled
         do {

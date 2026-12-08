@@ -5,7 +5,6 @@ public enum AgentKind: String, CaseIterable, Identifiable, Codable, Sendable {
     case codex
     case antigravity
     case deepseek
-    case grok
 
     public var id: String { rawValue }
 
@@ -14,7 +13,6 @@ public enum AgentKind: String, CaseIterable, Identifiable, Codable, Sendable {
         case .codex: return "Codex"
         case .antigravity: return "Antigravity"
         case .deepseek: return "DeepSeek"
-        case .grok: return "Grok"
         }
     }
 
@@ -23,7 +21,6 @@ public enum AgentKind: String, CaseIterable, Identifiable, Codable, Sendable {
         case .codex: return "CX"
         case .antigravity: return "AG"
         case .deepseek: return "DS"
-        case .grok: return "GK"
         }
     }
 
@@ -32,7 +29,6 @@ public enum AgentKind: String, CaseIterable, Identifiable, Codable, Sendable {
         case .codex: return Color(red: 0.20, green: 0.84, blue: 0.56)
         case .antigravity: return Color(red: 0.22, green: 0.74, blue: 0.97)
         case .deepseek: return Color(red: 0.45, green: 0.50, blue: 0.98)
-        case .grok: return Color(red: 0.98, green: 0.45, blue: 0.52)
         }
     }
 }

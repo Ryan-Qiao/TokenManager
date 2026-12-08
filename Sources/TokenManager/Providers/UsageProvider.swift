@@ -31,8 +31,6 @@ public struct MockUsageProvider: UsageProvider {
             self.capabilities = [.localLogs, .subscriptionQuota]
         case .deepseek:
             self.capabilities = [.officialAPI]
-        case .grok:
-            self.capabilities = [.webSession, .subscriptionQuota]
         }
     }
 
@@ -111,31 +109,6 @@ public struct MockUsageProvider: UsageProvider {
                 cost1dUSD: 1.24,
                 dailyCostSeries: Self.makeCostSeries(heights: [14, 22, 18, 25, 30, 16, 28, 34, 20, 26, 38, 42, 30, 24, 19, 15], scale: 0.16),
                 heatmapCells: Self.makeHeatmap(seed: 47)
-            )
-        case .grok:
-            return AgentUsageSnapshot(
-                kind: .grok,
-                quotaTitle: "2小时限额",
-                resetText: "1小时24分后重置",
-                capsuleResetText: "1时重置",
-                remainingPercent: 18,
-                heroValueText: "18%",
-                heroSubLabel: "剩余",
-                quotaWindows: [
-                    QuotaWindow(id: "2h", label: "2小时限额", resetText: "1小时24分后重置", remainingPercent: 18, valueText: "18%"),
-                    QuotaWindow(id: "daily", label: "每日限额", resetText: "11小时后重置", remainingPercent: 52, valueText: "52%")
-                ],
-                dayTokens: 920_000,
-                monthTokens: 95_000_000,
-                totalTokens: 320_000_000,
-                planName: "SuperGrok",
-                creditsLabel: "网页会话",
-                creditsValue: "正常",
-                resetCountText: "19次",
-                cost30dUSD: 44.50,
-                cost1dUSD: 1.80,
-                dailyCostSeries: Self.makeCostSeries(heights: [12, 18, 24, 10, 15, 28, 34, 22, 18, 40, 32, 26, 48, 56, 62, 74], scale: 0.12),
-                heatmapCells: Self.makeHeatmap(seed: 73)
             )
         }
     }

@@ -65,7 +65,7 @@ final class TokenManagerTests: XCTestCase {
         XCTAssertEqual(state.capsuleTargetSnapshot?.kind, .codex)
 
         state.capsuleMode = .mostUrgent
-        // Grok mock has 18% remaining (lowest among the 4 agents)
-        XCTAssertEqual(state.capsuleTargetSnapshot?.kind, .grok)
+        // Antigravity mock has 64% remaining (lowest among Codex 86%, Antigravity 64%, DeepSeek 82%)
+        XCTAssertEqual(state.capsuleTargetSnapshot?.kind, .antigravity)
     }
 }

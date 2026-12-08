@@ -18,7 +18,7 @@ struct AgentDetailView: View {
                         .foregroundStyle(Color.orange.opacity(0.95))
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Button("重新验证") {
-                        appState.toggleSimulatedGrokExpiry()
+                        Task { await appState.refreshAll() }
                     }
                     .font(.system(size: 11, weight: .semibold))
                     .padding(.horizontal, 9)
