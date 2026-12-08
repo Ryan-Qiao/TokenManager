@@ -41,12 +41,16 @@ public struct MockUsageProvider: UsageProvider {
         case .codex:
             return AgentUsageSnapshot(
                 kind: .codex,
-                quotaTitle: "每周额度",
+                quotaTitle: "周限额",
                 resetText: "6天23小时后重置",
                 capsuleResetText: "6天重置",
-                remainingPercent: 97,
+                remainingPercent: 86,
                 heroValueText: "97%",
                 heroSubLabel: "剩余",
+                quotaWindows: [
+                    QuotaWindow(id: "5h", label: "5小时限额", resetText: "3小时42分后重置", remainingPercent: 86, valueText: "86%"),
+                    QuotaWindow(id: "weekly", label: "周限额", resetText: "6天23小时后重置", remainingPercent: 97, valueText: "97%")
+                ],
                 dayTokens: 16_900_000,
                 monthTokens: 2_600_000_000,
                 totalTokens: 14_300_000_000,
@@ -62,12 +66,16 @@ public struct MockUsageProvider: UsageProvider {
         case .antigravity:
             return AgentUsageSnapshot(
                 kind: .antigravity,
-                quotaTitle: "周期额度",
+                quotaTitle: "周限额",
                 resetText: "2天11小时后重置",
                 capsuleResetText: "2天重置",
                 remainingPercent: 64,
                 heroValueText: "64%",
                 heroSubLabel: "剩余",
+                quotaWindows: [
+                    QuotaWindow(id: "5h", label: "5小时限额", resetText: "2小时15分后重置", remainingPercent: 78, valueText: "78%"),
+                    QuotaWindow(id: "weekly", label: "周限额", resetText: "2天11小时后重置", remainingPercent: 64, valueText: "64%")
+                ],
                 dayTokens: 11_200_000,
                 monthTokens: 1_700_000_000,
                 totalTokens: 6_800_000_000,
@@ -89,6 +97,9 @@ public struct MockUsageProvider: UsageProvider {
                 remainingPercent: 82,
                 heroValueText: "$42.80",
                 heroSubLabel: "剩余余额",
+                quotaWindows: [
+                    QuotaWindow(id: "balance", label: "API 账户余额", resetText: "按量付费 · 无周期重置", remainingPercent: 82, valueText: "$42.80", subLabel: "剩余余额")
+                ],
                 dayTokens: 2_400_000,
                 monthTokens: 410_000_000,
                 totalTokens: 1_900_000_000,
@@ -104,12 +115,16 @@ public struct MockUsageProvider: UsageProvider {
         case .grok:
             return AgentUsageSnapshot(
                 kind: .grok,
-                quotaTitle: "SuperGrok 网页限额",
-                resetText: "2小时14分后重置",
-                capsuleResetText: "2时重置",
+                quotaTitle: "2小时限额",
+                resetText: "1小时24分后重置",
+                capsuleResetText: "1时重置",
                 remainingPercent: 18,
                 heroValueText: "18%",
                 heroSubLabel: "剩余",
+                quotaWindows: [
+                    QuotaWindow(id: "2h", label: "2小时限额", resetText: "1小时24分后重置", remainingPercent: 18, valueText: "18%"),
+                    QuotaWindow(id: "daily", label: "每日限额", resetText: "11小时后重置", remainingPercent: 52, valueText: "52%")
+                ],
                 dayTokens: 920_000,
                 monthTokens: 95_000_000,
                 totalTokens: 320_000_000,

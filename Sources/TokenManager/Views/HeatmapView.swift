@@ -10,17 +10,20 @@ struct HeatmapView: View {
     private let cols = 26
     private let rows = 7
     private let spacing: CGFloat = 3.5
+    private let maxCellSize: CGFloat = 14
     private let monthLabels = ["4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月"]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             GeometryReader { geo in
-                let cellSize = max(10, (geo.size.width - CGFloat(cols - 1) * spacing) / CGFloat(cols))
+                let rawSize = (geo.size.width - CGFloat(cols - 1) * spacing) / CGFloat(cols)
+                let cellSize = min(maxCellSize, max(10, rawSize))
+                let colStep = (geo.size.width - cellSize) / CGFloat(max(1, cols - 1))
                 let gridHeight = CGFloat(rows) * cellSize + CGFloat(rows - 1) * spacing
 
                 Canvas { context, _ in
                     for cell in cells {
-                        let x = CGFloat(cell.col) * (cellSize + spacing)
+                        let x = CGFloat(cell.col) * colStep
                         let y = CGFloat(cell.row) * (cellSize + spacing)
                         let rect = CGRect(x: x, y: y, width: cellSize, height: cellSize)
                         let path = Path(roundedRect: rect, cornerRadius: 3)
@@ -35,7 +38,7 @@ struct HeatmapView: View {
                 .onContinuousHover { phase in
                     switch phase {
                     case .active(let location):
-                        let col = Int(location.x / (cellSize + spacing))
+                        let col = Int((location.x + (colStep - cellSize) / 2) / colStep)
                         let row = Int(location.y / (cellSize + spacing))
                         if col >= 0, col < cols, row >= 0, row < rows {
                             hoveredCell = cells.first { $0.col == col && $0.row == row }
@@ -47,7 +50,7 @@ struct HeatmapView: View {
                     }
                 }
             }
-            .frame(height: 126)
+            .frame(height: CGFloat(rows) * maxCellSize + CGFloat(rows - 1) * spacing)
 
             HStack {
                 ForEach(monthLabels, id: \.self) { label in

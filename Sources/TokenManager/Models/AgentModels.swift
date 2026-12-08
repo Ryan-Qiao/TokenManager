@@ -116,16 +116,46 @@ public struct HeatmapCell: Identifiable, Sendable {
     }
 }
 
+public struct QuotaWindow: Identifiable, Sendable {
+    public let id: String
+    public let label: String
+    public let resetText: String
+    public let remainingPercent: Int
+    public let valueText: String
+    public let subLabel: String
+
+    public var usedPercent: Int {
+        max(0, min(100, 100 - remainingPercent))
+    }
+
+    public init(
+        id: String,
+        label: String,
+        resetText: String,
+        remainingPercent: Int,
+        valueText: String,
+        subLabel: String = "剩余"
+    ) {
+        self.id = id
+        self.label = label
+        self.resetText = resetText
+        self.remainingPercent = remainingPercent
+        self.valueText = valueText
+        self.subLabel = subLabel
+    }
+}
+
 public struct AgentUsageSnapshot: Identifiable, Sendable {
     public var id: AgentKind { kind }
     public let kind: AgentKind
     public let quotaTitle: String
     public let resetText: String
     public let capsuleResetText: String
-    /// Remaining percentage 0...100
+    /// Remaining percentage 0...100 (minimum across quota windows if multiple exist)
     public let remainingPercent: Int
     public let heroValueText: String
     public let heroSubLabel: String
+    public let quotaWindows: [QuotaWindow]
     public let dayTokens: Int64
     public let monthTokens: Int64
     public let totalTokens: Int64
@@ -152,6 +182,7 @@ public struct AgentUsageSnapshot: Identifiable, Sendable {
         remainingPercent: Int,
         heroValueText: String,
         heroSubLabel: String,
+        quotaWindows: [QuotaWindow] = [],
         dayTokens: Int64,
         monthTokens: Int64,
         totalTokens: Int64,
@@ -173,6 +204,9 @@ public struct AgentUsageSnapshot: Identifiable, Sendable {
         self.remainingPercent = remainingPercent
         self.heroValueText = heroValueText
         self.heroSubLabel = heroSubLabel
+        self.quotaWindows = quotaWindows.isEmpty
+            ? [QuotaWindow(id: "primary", label: quotaTitle, resetText: resetText, remainingPercent: remainingPercent, valueText: heroValueText, subLabel: heroSubLabel)]
+            : quotaWindows
         self.dayTokens = dayTokens
         self.monthTokens = monthTokens
         self.totalTokens = totalTokens
@@ -197,6 +231,7 @@ public struct AgentUsageSnapshot: Identifiable, Sendable {
             remainingPercent: remainingPercent,
             heroValueText: heroValueText,
             heroSubLabel: heroSubLabel,
+            quotaWindows: quotaWindows,
             dayTokens: dayTokens,
             monthTokens: monthTokens,
             totalTokens: totalTokens,

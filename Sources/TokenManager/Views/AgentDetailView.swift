@@ -7,9 +7,8 @@ struct AgentDetailView: View {
 
     var body: some View {
         let isExpired = !snapshot.health.isHealthy
-        let barColor = AppState.statusColor(for: snapshot.remainingPercent)
 
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 14) {
             if let warning = snapshot.health.warningMessage {
                 HStack(spacing: 10) {
                     Image(systemName: "exclamationmark.triangle.fill")
@@ -42,43 +41,46 @@ struct AgentDetailView: View {
                     .foregroundStyle(.white)
             }
 
-            // 左侧无边框额度区 + 右侧轻质账户卡
+            // 左侧无边框多周期额度区（5小时限额 + 周限额等） + 右侧轻质账户卡
             HStack(alignment: .top, spacing: 18) {
                 VStack(alignment: .leading, spacing: 11) {
-                    HStack {
-                        Text(snapshot.quotaTitle)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.85))
-                        Spacer()
-                        Text(snapshot.resetText)
-                            .font(.system(size: 11))
-                            .foregroundStyle(.white.opacity(0.55))
-                    }
-
-                    VStack(alignment: .leading, spacing: 7) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(isExpired ? "--" : snapshot.heroValueText)
-                                .font(.system(size: 28, weight: .bold, design: .monospaced))
-                                .foregroundStyle(.white)
-                            Text(isExpired ? "暂不可用" : snapshot.heroSubLabel)
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(.white.opacity(0.6))
-                            Spacer()
-                            Text("已用 \(snapshot.usedPercent)%")
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(.white.opacity(0.6))
-                        }
-
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Capsule()
-                                    .fill(Color.white.opacity(0.14))
-                                Capsule()
-                                    .fill(barColor.gradient)
-                                    .frame(width: isExpired ? 0 : geo.size.width * CGFloat(snapshot.remainingPercent) / 100.0)
+                    ForEach(Array(snapshot.quotaWindows.enumerated()), id: \.element.id) { idx, window in
+                        let winColor = AppState.statusColor(for: window.remainingPercent)
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(window.label)
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.85))
+                                Spacer()
+                                Text(window.resetText)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.white.opacity(0.52))
                             }
+
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(isExpired ? "--" : window.valueText)
+                                    .font(.system(size: idx == 0 && snapshot.quotaWindows.count == 1 ? 26 : 21, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(.white)
+                                Text(isExpired ? "暂不可用" : window.subLabel)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.white.opacity(0.58))
+                                Spacer()
+                                Text("已用 \(window.usedPercent)%")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.white.opacity(0.58))
+                            }
+
+                            GeometryReader { geo in
+                                ZStack(alignment: .leading) {
+                                    Capsule()
+                                        .fill(Color.white.opacity(0.14))
+                                    Capsule()
+                                        .fill(winColor.gradient)
+                                        .frame(width: isExpired ? 0 : geo.size.width * CGFloat(window.remainingPercent) / 100.0)
+                                }
+                            }
+                            .frame(height: 6)
                         }
-                        .frame(height: 7)
                     }
 
                     HStack {
@@ -88,7 +90,7 @@ struct AgentDetailView: View {
                         Spacer()
                         tokenStatColumn(title: "累计 Tokens", value: TokenFormatter.formatTokens(snapshot.totalTokens))
                     }
-                    .padding(.top, 4)
+                    .padding(.top, 2)
                 }
                 .frame(maxWidth: .infinity)
 

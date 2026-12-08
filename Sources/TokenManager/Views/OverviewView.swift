@@ -102,9 +102,19 @@ struct OverviewView: View {
                             .font(.system(size: 11))
                             .foregroundStyle(.white.opacity(0.52))
                         Spacer()
-                        Text(isExpired ? "登录态已过期" : snap.resetText)
-                            .font(.system(size: 11))
-                            .foregroundStyle(isExpired ? Color.orange : .white.opacity(0.55))
+                        if isExpired {
+                            Text("登录态已过期")
+                                .font(.system(size: 11))
+                                .foregroundStyle(Color.orange)
+                        } else if snap.quotaWindows.count > 1 {
+                            Text(snap.quotaWindows.map { "\($0.label.replacingOccurrences(of: "限额", with: "")) \($0.valueText)" }.joined(separator: " · "))
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(.white.opacity(0.68))
+                        } else {
+                            Text(snap.resetText)
+                                .font(.system(size: 11))
+                                .foregroundStyle(.white.opacity(0.55))
+                        }
                     }
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
