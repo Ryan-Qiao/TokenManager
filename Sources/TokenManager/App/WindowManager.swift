@@ -13,7 +13,7 @@ final class WindowManager: NSObject {
     private var mainPanel: FloatingPanel?
     nonisolated(unsafe) private var outsideClickMonitor: Any?
 
-    private let panelSize = NSSize(width: 540, height: 616)
+    private let panelSize = NSSize(width: 576, height: 616)
 
     init(appState: AppState) {
         self.appState = appState

@@ -94,7 +94,7 @@ struct OverviewView: View {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 7) {
-                        AgentIconView(kind: snap.kind, size: 17)
+                        AgentIconView(kind: snap.kind, size: 20)
                         Text(snap.kind.displayName)
                             .font(.system(size: 12.5, weight: .semibold))
                             .foregroundStyle(.white)

@@ -35,10 +35,10 @@ struct AgentDetailView: View {
             }
 
             // Agent 标题行（无边框，对齐参考图）
-            HStack(spacing: 8) {
-                AgentIconView(kind: snapshot.kind, size: 22)
+            HStack(spacing: 9) {
+                AgentIconView(kind: snapshot.kind, size: 24)
                 Text(snapshot.kind.displayName)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
             }
 
@@ -119,7 +119,7 @@ struct AgentDetailView: View {
                         Spacer(minLength: 4)
 
                         HStack {
-                            AgentIconView(kind: snapshot.kind, size: 28)
+                            AgentIconView(kind: snapshot.kind, size: 30)
                             Spacer()
                             VStack(alignment: .trailing, spacing: 1) {
                                 Text("额度重置")

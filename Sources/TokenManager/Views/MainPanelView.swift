@@ -61,34 +61,11 @@ struct MainPanelView: View {
 
     private var headerBar: some View {
         HStack(spacing: 8) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 7)
-                    .fill(
-                        LinearGradient(
-                            colors: [Color.green.opacity(0.28), Color.cyan.opacity(0.25)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .frame(width: 24, height: 24)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 7)
-                            .strokeBorder(Color.white.opacity(0.15), lineWidth: 1)
-                    )
-                Image(systemName: "gauge.with.dots.needle.67percent")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.mint)
-            }
-
-            Text("用量统计")
-                .font(.system(size: 13.5, weight: .semibold))
-                .foregroundStyle(.white)
-
             if appState.isPinned {
                 Text("已置顶")
-                    .font(.system(size: 10, weight: .medium))
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2.5)
                     .background(Color.cyan.opacity(0.20))
                     .overlay(Capsule().strokeBorder(Color.cyan.opacity(0.35), lineWidth: 1))
                     .foregroundStyle(.cyan)
@@ -141,7 +118,7 @@ struct MainPanelView: View {
 
             Spacer(minLength: 4)
 
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 ForEach(appState.orderedEnabledAgents) { kind in
                     tabPill(
                         title: kind.displayName,
@@ -165,21 +142,21 @@ struct MainPanelView: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 if let systemIcon {
                     Image(systemName: systemIcon)
-                        .font(.system(size: 10.5))
+                        .font(.system(size: 13))
                 }
                 if let agentKind {
-                    AgentIconView(kind: agentKind, size: 15)
+                    AgentIconView(kind: agentKind, size: 20)
                 }
                 Text(title)
-                    .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
             }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4.5)
-            .foregroundStyle(isSelected ? .white : .white.opacity(0.68))
-            .background(isSelected ? Color.white.opacity(0.20) : Color.black.opacity(0.22))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .foregroundStyle(isSelected ? .white : .white.opacity(0.74))
+            .background(isSelected ? Color.white.opacity(0.22) : Color.black.opacity(0.20))
             .overlay(
                 Capsule()
                     .strokeBorder(isSelected ? Color.white.opacity(0.32) : Color.white.opacity(0.12), lineWidth: 1)

@@ -12,12 +12,19 @@ echo "==> Building $APP_NAME (release)..."
 cd "$ROOT_DIR"
 swift build -c release
 
-BIN_PATH="$(swift build -c release --show-bin-path)/$APP_NAME"
+BIN_DIR="$(swift build -c release --show-bin-path)"
+BIN_PATH="$BIN_DIR/$APP_NAME"
+RES_DIR="$CONTENTS/Resources"
 rm -rf "$APP_BUNDLE"
-mkdir -p "$MACOS_DIR"
+mkdir -p "$MACOS_DIR" "$RES_DIR"
 
 cp "$BIN_PATH" "$MACOS_DIR/$APP_NAME"
 chmod +x "$MACOS_DIR/$APP_NAME"
+
+if [ -d "$BIN_DIR/TokenManager_TokenManager.bundle" ]; then
+    cp -R "$BIN_DIR/TokenManager_TokenManager.bundle" "$RES_DIR/"
+fi
+cp -R "$ROOT_DIR/Sources/TokenManager/Resources/Icons" "$RES_DIR/"
 
 cat > "$CONTENTS/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>

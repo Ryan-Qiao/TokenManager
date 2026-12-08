@@ -14,6 +14,9 @@ let package = Package(
         .executableTarget(
             name: "TokenManager",
             path: "Sources/TokenManager",
+            resources: [
+                .process("Resources")
+            ],
             linkerSettings: [
                 .linkedLibrary("sqlite3"),
                 .linkedFramework("AppKit"),
