@@ -11,7 +11,16 @@ struct HeatmapView: View {
     private let rows = 7
     private let spacing: CGFloat = 3.5
     private let maxCellSize: CGFloat = 14
-    private let monthLabels = ["4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月"]
+
+    private var monthLabels: [String] {
+        let cal = Calendar.current
+        let today = Date()
+        return (0..<7).reversed().compactMap { offset in
+            guard let date = cal.date(byAdding: .month, value: -offset, to: today) else { return nil }
+            let m = cal.component(.month, from: date)
+            return "\(m)月"
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {

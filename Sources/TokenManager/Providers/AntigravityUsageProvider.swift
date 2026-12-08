@@ -222,9 +222,13 @@ public struct AntigravityUsageProvider: UsageProvider {
 
     private func detectMostRecentModel(from rollups: [DailyUsageRollup]) -> String? {
         guard let raw = rollups.last?.model else { return nil }
-        if raw.count > 14 {
-            return String(raw.prefix(14)) + "…"
+        let cleaned = raw
+            .replacingOccurrences(of: "-medium", with: "")
+            .replacingOccurrences(of: "-high", with: "")
+            .replacingOccurrences(of: "-low", with: "")
+        if cleaned.count > 12 {
+            return String(cleaned.prefix(12)) + "…"
         }
-        return raw
+        return cleaned
     }
 }

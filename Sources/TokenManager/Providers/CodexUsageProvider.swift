@@ -37,7 +37,10 @@ public struct CodexUsageProvider: UsageProvider {
 
         let rollups = (try? await store.fetchDailyRollups(provider: AgentKind.codex.rawValue)) ?? []
         let metrics = UsageAggregator.aggregate(rollups: rollups)
-        let latestLimits = readLatestRateLimits(from: sessionFiles)
+
+        // Network-first: try live ChatGPT/Codex usage endpoint via ~/.codex/auth.json, fallback to local session JSONL rate_limits
+        let networkLimits = await fetchRemoteRateLimits()
+        let latestLimits = networkLimits ?? readLatestRateLimits(from: sessionFiles)
 
         let now = Date()
         var windows: [QuotaWindow] = []
@@ -233,6 +236,65 @@ public struct CodexUsageProvider: UsageProvider {
             }
             try? await store.upsertCheckpoint(FileCheckpoint(path: url.path, inode: info.inode, byteOffset: newOffset))
         }
+    }
+
+    /// Network-first probe: reads access_token from ~/.codex/auth.json and calls ChatGPT Codex usage endpoint.
+    private func fetchRemoteRateLimits() async -> CodexRateLimitState? {
+        let authURL = codexRootURL.appendingPathComponent("auth.json")
+        guard let authData = try? Data(contentsOf: authURL),
+              let authObj = try? JSONSerialization.jsonObject(with: authData) as? [String: Any] else {
+            return nil
+        }
+        let tokens = authObj["tokens"] as? [String: Any]
+        guard let accessToken = (tokens?["access_token"] as? String) ?? (authObj["access_token"] as? String),
+              !accessToken.isEmpty else {
+            return nil
+        }
+        let accountId = (tokens?["account_id"] as? String) ?? (authObj["account_id"] as? String)
+
+        guard let url = URL(string: "https://chatgpt.com/backend-api/wham/usage") else { return nil }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.timeoutInterval = 8
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let accountId, !accountId.isEmpty {
+            request.setValue(accountId, forHTTPHeaderField: "ChatGPT-Account-Id")
+        }
+
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse,
+              http.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+
+        let rateLimit = json["rate_limit"] as? [String: Any]
+        let primary = rateLimit?["primary_window"] as? [String: Any]
+        let secondary = rateLimit?["secondary_window"] as? [String: Any]
+        let credits = json["credits"] as? [String: Any]
+
+        let pSeconds = (primary?["limit_window_seconds"] as? NSNumber)?.intValue
+        let sSeconds = (secondary?["limit_window_seconds"] as? NSNumber)?.intValue
+
+        var balanceStr: String?
+        if let bal = credits?["balance"] as? String {
+            balanceStr = bal
+        } else if let balNum = credits?["balance"] as? NSNumber {
+            balanceStr = String(format: "%.0f", balNum.doubleValue)
+        }
+
+        return CodexRateLimitState(
+            primaryUsedPercent: (primary?["used_percent"] as? NSNumber)?.doubleValue,
+            primaryWindowMinutes: pSeconds.map { $0 / 60 },
+            primaryResetsAt: (primary?["reset_at"] as? NSNumber)?.doubleValue,
+            secondaryUsedPercent: (secondary?["used_percent"] as? NSNumber)?.doubleValue,
+            secondaryWindowMinutes: sSeconds.map { $0 / 60 },
+            secondaryResetsAt: (secondary?["reset_at"] as? NSNumber)?.doubleValue,
+            creditsBalance: balanceStr,
+            planType: json["plan_type"] as? String,
+            timestamp: Date()
+        )
     }
 
     /// Reads the tail of the most recent session files to extract the freshest rate_limits snapshot.
