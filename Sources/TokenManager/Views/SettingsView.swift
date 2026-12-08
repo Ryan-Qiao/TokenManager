@@ -38,7 +38,7 @@ struct SettingsView: View {
                                     Text("开机自动启动")
                                         .font(.system(size: 12, weight: .medium))
                                         .foregroundStyle(.white)
-                                    Text("登录 macOS 后自动常驻菜单栏与悬浮胶囊")
+                                    Text("登录 macOS 后自动常驻顶部菜单栏")
                                         .font(.system(size: 11))
                                         .foregroundStyle(.white.opacity(0.48))
                                 }
@@ -49,10 +49,10 @@ struct SettingsView: View {
 
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("悬浮胶囊展示策略")
+                                    Text("菜单栏展示策略")
                                         .font(.system(size: 12, weight: .medium))
                                         .foregroundStyle(.white)
-                                    Text("决定折叠态胶囊默认展示哪个 Agent")
+                                    Text("决定顶部菜单栏默认展示哪个 Agent 额度")
                                         .font(.system(size: 11))
                                         .foregroundStyle(.white.opacity(0.48))
                                 }

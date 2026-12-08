@@ -7,36 +7,12 @@ struct GlassCard<Content: View>: View {
     var body: some View {
         content()
             .padding(padding)
-            .background {
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                Color(red: 0.08, green: 0.09, blue: 0.13).opacity(0.54),
-                                Color(red: 0.04, green: 0.05, blue: 0.08).opacity(0.44)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-            }
+            .background(Color.white.opacity(0.055))
             .overlay(
-                RoundedRectangle(cornerRadius: 16)
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                Color.white.opacity(0.22),
-                                Color.white.opacity(0.07),
-                                Color.white.opacity(0.12)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 1
-                    )
+                RoundedRectangle(cornerRadius: 14)
+                    .strokeBorder(Color.white.opacity(0.11), lineWidth: 0.8)
             )
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .shadow(color: Color.black.opacity(0.30), radius: 10, x: 0, y: 5)
+            .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 }
 
@@ -45,21 +21,9 @@ struct MainPanelView: View {
 
     var body: some View {
         ZStack {
-            VisualEffectView(material: .fullScreenUI, blendingMode: .behindWindow, cornerRadius: 24)
-            RoundedRectangle(cornerRadius: 24)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(0.09),
-                            Color(red: 0.04, green: 0.05, blue: 0.09).opacity(0.18),
-                            Color(red: 0.03, green: 0.04, blue: 0.08).opacity(0.28)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
+            VisualEffectView(material: .fullScreenUI, blendingMode: .behindWindow, cornerRadius: 24, tintAlpha: 0.26)
 
-            VStack(spacing: 12) {
+            VStack(spacing: 14) {
                 headerBar
                 tabStrip
 
@@ -73,7 +37,7 @@ struct MainPanelView: View {
                                 AgentDetailView(appState: appState, snapshot: snap)
                             } else {
                                 ProgressView("正在加载 \(kind.displayName)…")
-                                    .frame(maxWidth: .infinity, minHeight: 360)
+                                    .frame(maxWidth: .infinity, minHeight: 340)
                             }
                         }
                     }
@@ -83,28 +47,14 @@ struct MainPanelView: View {
 
                 footerBar
             }
-            .padding(16)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 16)
 
             if appState.isSettingsPresented {
                 SettingsView(appState: appState)
                     .transition(.opacity)
             }
         }
-        .overlay(
-            RoundedRectangle(cornerRadius: 24)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(0.36),
-                            Color.white.opacity(0.10),
-                            Color.white.opacity(0.20)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 1.1
-                )
-        )
         .clipShape(RoundedRectangle(cornerRadius: 24))
         .preferredColorScheme(.dark)
     }
@@ -173,7 +123,7 @@ struct MainPanelView: View {
                     .clipShape(Circle())
             }
             .buttonStyle(.plain)
-            .help("收起至桌面悬浮胶囊")
+            .help("隐藏面板")
         }
     }
 
