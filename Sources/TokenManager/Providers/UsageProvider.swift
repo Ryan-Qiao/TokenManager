@@ -170,6 +170,14 @@ public struct ProviderRegistry: Sendable {
         ProviderRegistry(providers: AgentKind.allCases.map { MockUsageProvider(kind: $0) })
     }
 
+    public static func makeLive(store: SQLiteStore, keychain: KeychainStore = KeychainStore()) -> ProviderRegistry {
+        ProviderRegistry(providers: [
+            CodexUsageProvider(store: store),
+            AntigravityUsageProvider(store: store),
+            DeepSeekUsageProvider(store: store, keychain: keychain)
+        ])
+    }
+
     public func fetchAll() async -> [AgentKind: AgentUsageSnapshot] {
         await withTaskGroup(of: (AgentKind, AgentUsageSnapshot).self) { group in
             for (kind, provider) in providers {

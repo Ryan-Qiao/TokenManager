@@ -1,0 +1,278 @@
+import Foundation
+
+public struct CodexRateLimitState: Sendable {
+    public var primaryUsedPercent: Double?
+    public var primaryWindowMinutes: Int?
+    public var primaryResetsAt: TimeInterval?
+
+    public var secondaryUsedPercent: Double?
+    public var secondaryWindowMinutes: Int?
+    public var secondaryResetsAt: TimeInterval?
+
+    public var creditsBalance: String?
+    public var planType: String?
+    public var timestamp: Date
+}
+
+/// Real Codex provider: incrementally scans ~/.codex/sessions & archived_sessions JSONL logs
+/// into SQLiteStore and reads live 5-hour & weekly rate_limits directly from Codex token_count events.
+public struct CodexUsageProvider: UsageProvider {
+    public let kind: AgentKind = .codex
+    public let capabilities: ProviderCapabilities = [.localLogs, .subscriptionQuota]
+
+    private let store: SQLiteStore
+    private let codexRootURL: URL
+
+    public init(
+        store: SQLiteStore,
+        codexRootURL: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex", isDirectory: true)
+    ) {
+        self.store = store
+        self.codexRootURL = codexRootURL
+    }
+
+    public func fetchSnapshot() async -> AgentUsageSnapshot {
+        let sessionFiles = discoverSessionFiles()
+        await ingestIncrementally(files: sessionFiles)
+
+        let rollups = (try? await store.fetchDailyRollups(provider: AgentKind.codex.rawValue)) ?? []
+        let metrics = UsageAggregator.aggregate(rollups: rollups)
+        let latestLimits = readLatestRateLimits(from: sessionFiles)
+
+        let now = Date()
+        var windows: [QuotaWindow] = []
+
+        if let limits = latestLimits {
+            if let pUsed = limits.primaryUsedPercent {
+                let isExpiredWindow = (limits.primaryResetsAt ?? 0) > 0 && (limits.primaryResetsAt ?? 0) <= now.timeIntervalSince1970
+                let remaining = isExpiredWindow ? 100 : max(0, min(100, Int((100.0 - pUsed).rounded())))
+                let resetInfo = limits.primaryResetsAt.map { UsageAggregator.formatResetCountdown(resetTimestamp: $0, now: now) }
+                let label = (limits.primaryWindowMinutes ?? 300) == 300 ? "5小时限额" : "\((limits.primaryWindowMinutes ?? 300) / 60)小时限额"
+                windows.append(QuotaWindow(
+                    id: "5h",
+                    label: label,
+                    resetText: isExpiredWindow ? "新周期已重置" : (resetInfo?.longText ?? "周期内"),
+                    remainingPercent: remaining,
+                    valueText: "\(remaining)%"
+                ))
+            }
+
+            if let sUsed = limits.secondaryUsedPercent {
+                let isExpiredWindow = (limits.secondaryResetsAt ?? 0) > 0 && (limits.secondaryResetsAt ?? 0) <= now.timeIntervalSince1970
+                let remaining = isExpiredWindow ? 100 : max(0, min(100, Int((100.0 - sUsed).rounded())))
+                let resetInfo = limits.secondaryResetsAt.map { UsageAggregator.formatResetCountdown(resetTimestamp: $0, now: now) }
+                let label = (limits.secondaryWindowMinutes ?? 10080) >= 10080 ? "周限额" : "周期限额"
+                windows.append(QuotaWindow(
+                    id: "weekly",
+                    label: label,
+                    resetText: isExpiredWindow ? "新周期已重置" : (resetInfo?.longText ?? "周期内"),
+                    remainingPercent: remaining,
+                    valueText: "\(remaining)%"
+                ))
+            }
+        }
+
+        let health: ProviderHealth
+        if windows.isEmpty {
+            if sessionFiles.isEmpty {
+                health = .degraded(message: "未在 ~/.codex/sessions 发现本地会话日志，运行 Codex CLI 后将自动统计。")
+            } else {
+                health = .healthy
+            }
+            windows = [
+                QuotaWindow(id: "5h", label: "5小时限额", resetText: "等待会话上报", remainingPercent: 100, valueText: "--", subLabel: "暂无"),
+                QuotaWindow(id: "weekly", label: "周限额", resetText: "等待会话上报", remainingPercent: 100, valueText: "--", subLabel: "暂无")
+            ]
+        } else {
+            health = .healthy
+        }
+
+        let minRemaining = windows.map(\.remainingPercent).min() ?? 100
+        let primaryWindow = windows.last ?? windows.first!
+        let planLabel = latestLimits?.planType?.capitalized ?? (sessionFiles.isEmpty ? "未检测" : "ChatGPT / Codex")
+        let creditsValue = latestLimits?.creditsBalance ?? "0"
+
+        return AgentUsageSnapshot(
+            kind: .codex,
+            quotaTitle: primaryWindow.label,
+            resetText: primaryWindow.resetText,
+            capsuleResetText: primaryWindow.resetText,
+            remainingPercent: minRemaining,
+            heroValueText: primaryWindow.valueText,
+            heroSubLabel: primaryWindow.subLabel,
+            quotaWindows: windows,
+            dayTokens: metrics.dayTokens,
+            monthTokens: metrics.monthTokens,
+            totalTokens: metrics.totalTokens,
+            planName: planLabel,
+            creditsLabel: "积分余额",
+            creditsValue: creditsValue,
+            resetCountText: "\(sessionFiles.count) 会话",
+            cost30dUSD: metrics.cost30dUSD,
+            cost1dUSD: metrics.cost1dUSD,
+            dailyCostSeries: metrics.dailyCostSeries,
+            heatmapCells: metrics.heatmapCells,
+            health: health,
+            updatedAt: now
+        )
+    }
+
+    private func discoverSessionFiles() -> [URL] {
+        let fm = FileManager.default
+        let roots = [
+            codexRootURL.appendingPathComponent("sessions", isDirectory: true),
+            codexRootURL.appendingPathComponent("archived_sessions", isDirectory: true)
+        ]
+        var found: [URL] = []
+        for root in roots where fm.fileExists(atPath: root.path) {
+            if let enumerator = fm.enumerator(
+                at: root,
+                includingPropertiesForKeys: [.contentModificationDateKey, .isRegularFileKey],
+                options: [.skipsHiddenFiles]
+            ) {
+                for case let url as URL in enumerator {
+                    if url.pathExtension == "jsonl" {
+                        found.append(url)
+                    }
+                }
+            }
+        }
+        return found.sorted { a, b in
+            let da = (try? a.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            let db = (try? b.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            return da > db
+        }
+    }
+
+    private func ingestIncrementally(files: [URL]) async {
+        for url in files {
+            guard let info = UsageAggregator.fileInodeAndSize(at: url) else { continue }
+            let existing = try? await store.fetchCheckpoint(path: url.path)
+            var startOffset: Int64 = 0
+            if let existing, existing.inode == info.inode, existing.byteOffset <= info.size {
+                startOffset = existing.byteOffset
+            }
+            if startOffset >= info.size { continue }
+
+            let (lines, newOffset) = UsageAggregator.readNewLines(at: url, fromOffset: startOffset)
+            guard !lines.isEmpty else { continue }
+
+            var currentModel = "gpt-5-codex"
+            var pendingRollups: [String: DailyUsageRollup] = [:]
+
+            for line in lines {
+                guard let data = line.data(using: .utf8),
+                      let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                    continue
+                }
+                let type = obj["type"] as? String
+                if type == "turn_context",
+                   let payload = obj["payload"] as? [String: Any],
+                   let model = payload["model"] as? String, !model.isEmpty {
+                    currentModel = model
+                    continue
+                }
+                guard type == "event_msg",
+                      let payload = obj["payload"] as? [String: Any],
+                      payload["type"] as? String == "token_count",
+                      let infoDict = payload["info"] as? [String: Any],
+                      let lastUsage = infoDict["last_token_usage"] as? [String: Any] else {
+                    continue
+                }
+
+                let inputTokens = (lastUsage["input_tokens"] as? NSNumber)?.int64Value ?? 0
+                let cachedInput = (lastUsage["cached_input_tokens"] as? NSNumber)?.int64Value ?? 0
+                let cacheWrite = (lastUsage["cache_write_input_tokens"] as? NSNumber)?.int64Value ?? 0
+                let outputTokens = (lastUsage["output_tokens"] as? NSNumber)?.int64Value ?? 0
+                if inputTokens == 0 && outputTokens == 0 { continue }
+
+                let date: Date = {
+                    if let ts = obj["timestamp"] as? String, let parsed = UsageAggregator.parseISODate(ts) {
+                        return parsed
+                    }
+                    return Date()
+                }()
+                let dateKey = UsageAggregator.dateKey(from: date)
+                let cost = PricingEngine.estimateCostUSD(
+                    model: currentModel,
+                    provider: .codex,
+                    inputTokens: inputTokens,
+                    outputTokens: outputTokens,
+                    cacheReadTokens: cachedInput,
+                    cacheWriteTokens: cacheWrite
+                )
+
+                let key = "\(currentModel)|\(dateKey)"
+                if let prev = pendingRollups[key] {
+                    pendingRollups[key] = DailyUsageRollup(
+                        provider: AgentKind.codex.rawValue,
+                        model: currentModel,
+                        dateKey: dateKey,
+                        inputTokens: prev.inputTokens + inputTokens,
+                        outputTokens: prev.outputTokens + outputTokens,
+                        cacheReadTokens: prev.cacheReadTokens + cachedInput,
+                        cacheWriteTokens: prev.cacheWriteTokens + cacheWrite,
+                        estimatedCostUSD: prev.estimatedCostUSD + cost
+                    )
+                } else {
+                    pendingRollups[key] = DailyUsageRollup(
+                        provider: AgentKind.codex.rawValue,
+                        model: currentModel,
+                        dateKey: dateKey,
+                        inputTokens: inputTokens,
+                        outputTokens: outputTokens,
+                        cacheReadTokens: cachedInput,
+                        cacheWriteTokens: cacheWrite,
+                        estimatedCostUSD: cost
+                    )
+                }
+            }
+
+            for rollup in pendingRollups.values {
+                try? await store.addDailyUsage(rollup)
+            }
+            try? await store.upsertCheckpoint(FileCheckpoint(path: url.path, inode: info.inode, byteOffset: newOffset))
+        }
+    }
+
+    /// Reads the tail of the most recent session files to extract the freshest rate_limits snapshot.
+    private func readLatestRateLimits(from sortedFiles: [URL]) -> CodexRateLimitState? {
+        for url in sortedFiles.prefix(5) {
+            guard let handle = try? FileHandle(forReadingFrom: url) else { continue }
+            defer { try? handle.close() }
+            let fileSize = (try? handle.seekToEnd()) ?? 0
+            let tailSize: UInt64 = min(fileSize, 262_144) // Last 256 KB
+            try? handle.seek(toOffset: fileSize - tailSize)
+            guard let data = try? handle.readToEnd(), !data.isEmpty else { continue }
+            let text = String(decoding: data, as: UTF8.self)
+            let lines = text.split(separator: "\n", omittingEmptySubsequences: true)
+
+            for line in lines.reversed() {
+                guard line.contains("\"token_count\""),
+                      let lineData = line.data(using: .utf8),
+                      let obj = try? JSONSerialization.jsonObject(with: lineData) as? [String: Any],
+                      let payload = obj["payload"] as? [String: Any],
+                      let rateLimits = payload["rate_limits"] as? [String: Any] else {
+                    continue
+                }
+                let primary = rateLimits["primary"] as? [String: Any]
+                let secondary = rateLimits["secondary"] as? [String: Any]
+                let credits = rateLimits["credits"] as? [String: Any]
+                let ts = (obj["timestamp"] as? String).flatMap(UsageAggregator.parseISODate) ?? Date()
+
+                return CodexRateLimitState(
+                    primaryUsedPercent: (primary?["used_percent"] as? NSNumber)?.doubleValue,
+                    primaryWindowMinutes: (primary?["window_minutes"] as? NSNumber)?.intValue,
+                    primaryResetsAt: (primary?["resets_at"] as? NSNumber)?.doubleValue,
+                    secondaryUsedPercent: (secondary?["used_percent"] as? NSNumber)?.doubleValue,
+                    secondaryWindowMinutes: (secondary?["window_minutes"] as? NSNumber)?.intValue,
+                    secondaryResetsAt: (secondary?["resets_at"] as? NSNumber)?.doubleValue,
+                    creditsBalance: credits?["balance"] as? String,
+                    planType: rateLimits["plan_type"] as? String,
+                    timestamp: ts
+                )
+            }
+        }
+        return nil
+    }
+}

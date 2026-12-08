@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 import ServiceManagement
@@ -35,16 +36,48 @@ public final class AppState {
 
     private let registry: ProviderRegistry
     private let keychain: KeychainStore
+    private var autoRefreshTask: Task<Void, Never>?
+    private var wakeObserver: NSObjectProtocol?
 
     public init(
-        registry: ProviderRegistry = .makeDefaultMock(),
-        keychain: KeychainStore = KeychainStore()
+        registry: ProviderRegistry? = nil,
+        keychain: KeychainStore = KeychainStore(),
+        enableBackgroundRefresh: Bool = true
     ) {
-        self.registry = registry
+        if let registry {
+            self.registry = registry
+        } else if let store = try? SQLiteStore() {
+            self.registry = .makeLive(store: store, keychain: keychain)
+        } else {
+            self.registry = .makeDefaultMock()
+        }
         self.keychain = keychain
         self.launchAtLogin = SMAppService.mainApp.status == .enabled
-        // Pre-populate synchronously with deterministic mock data so first frame is never blank.
         Task { await self.refreshAll() }
+        if enableBackgroundRefresh {
+            startBackgroundRefreshLoop()
+        }
+    }
+
+    private func startBackgroundRefreshLoop() {
+        autoRefreshTask?.cancel()
+        autoRefreshTask = Task { [weak self] in
+            while !Task.isCancelled {
+                let minutes = max(1, self?.refreshIntervalMinutes ?? 10)
+                try? await Task.sleep(for: .seconds(minutes * 60))
+                guard !Task.isCancelled else { break }
+                await self?.refreshAll()
+            }
+        }
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                await self?.refreshAll()
+            }
+        }
     }
 
     public var orderedEnabledAgents: [AgentKind] {
@@ -113,14 +146,7 @@ public final class AppState {
     public func refreshAll() async {
         isRefreshing = true
         let fetched = await registry.fetchAll()
-        // Preserve any simulated expired state during M1 if already toggled
-        var merged = fetched
-        for (kind, existing) in snapshots {
-            if case .sessionExpired = existing.health, let fresh = fetched[kind] {
-                merged[kind] = fresh.withHealth(existing.health)
-            }
-        }
-        snapshots = merged
+        snapshots = fetched
         lastUpdated = Date()
         isRefreshing = false
         onCapsuleSummaryChanged?()
@@ -141,6 +167,7 @@ public final class AppState {
 
     public func saveCredential(_ secret: String, for kind: AgentKind) {
         try? keychain.saveSecret(secret, account: "\(kind.rawValue).credential")
+        Task { await refreshAll() }
     }
 
     public func hasCredential(for kind: AgentKind) -> Bool {

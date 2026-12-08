@@ -12,6 +12,22 @@ final class TokenManagerTests: XCTestCase {
         XCTAssertEqual(TokenFormatter.formatUSD(1842.50, compact: true), "$1,842")
     }
 
+    func testPricingEngine() {
+        // 1M input (500k cached) + 100k output on gpt-5-codex:
+        // billable input: 0.5M * 1.50 = 0.75
+        // cache read:     0.5M * 0.15 = 0.075
+        // output:         0.1M * 10.0 = 1.00
+        // total = 1.825
+        let cost = PricingEngine.estimateCostUSD(
+            model: "gpt-5-codex",
+            provider: .codex,
+            inputTokens: 1_000_000,
+            outputTokens: 100_000,
+            cacheReadTokens: 500_000
+        )
+        XCTAssertEqual(cost, 1.825, accuracy: 0.0001)
+    }
+
     func testSQLiteStoreCheckpointsAndRollups() async throws {
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
@@ -55,9 +71,64 @@ final class TokenManagerTests: XCTestCase {
         XCTAssertEqual(rows[0].estimatedCostUSD, 0.45, accuracy: 0.0001)
     }
 
+    func testCodexUsageProviderParsesSessionJSONL() async throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let sessionsDir = tempDir.appendingPathComponent("sessions/2026/12/08", isDirectory: true)
+        try FileManager.default.createDirectory(at: sessionsDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let futureReset = Int(Date().timeIntervalSince1970) + 7200
+        let weeklyReset = Int(Date().timeIntervalSince1970) + 500_000
+        let sampleJSONL = """
+        {"timestamp":"2026-12-08T10:00:00Z","type":"turn_context","payload":{"model":"gpt-5-codex"}}
+        {"timestamp":"2026-12-08T10:01:00Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":20000,"cached_input_tokens":10000,"cache_write_input_tokens":0,"output_tokens":500}},"rate_limits":{"primary":{"used_percent":14.0,"window_minutes":300,"resets_at":\(futureReset)},"secondary":{"used_percent":3.0,"window_minutes":10080,"resets_at":\(weeklyReset)},"credits":{"balance":"5"},"plan_type":"pro"}}}
+        """
+        let logFile = sessionsDir.appendingPathComponent("rollout-test.jsonl")
+        try (sampleJSONL + "\n").write(to: logFile, atomically: true, encoding: .utf8)
+
+        let store = try SQLiteStore(databasePath: tempDir.appendingPathComponent("codex.sqlite").path)
+        let provider = CodexUsageProvider(store: store, codexRootURL: tempDir)
+
+        let snap = await provider.fetchSnapshot()
+        XCTAssertEqual(snap.kind, .codex)
+        XCTAssertEqual(snap.totalTokens, 30_500) // input + output + cache_read stored in rollup
+        XCTAssertEqual(snap.quotaWindows.count, 2)
+        XCTAssertEqual(snap.quotaWindows[0].remainingPercent, 86) // 5h: 100 - 14
+        XCTAssertEqual(snap.quotaWindows[1].remainingPercent, 97) // weekly: 100 - 3
+        XCTAssertEqual(snap.creditsValue, "5")
+
+        // Second fetch must not double-count already-checkpointed bytes
+        let snap2 = await provider.fetchSnapshot()
+        XCTAssertEqual(snap2.totalTokens, 30_500)
+    }
+
+    func testAntigravityUsageProviderParsesTranscriptJSONL() async throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let logDir = tempDir.appendingPathComponent("conv-1/.system_generated/logs", isDirectory: true)
+        try FileManager.default.createDirectory(at: logDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let isoNow = ISO8601DateFormatter().string(from: Date())
+        let sample = """
+        {"step_index":0,"source":"USER_EXPLICIT","created_at":"\(isoNow)","content":"hello"}
+        {"step_index":1,"source":"MODEL","created_at":"\(isoNow)","model":"gemini-4-neon-medium","input_tokens":15000,"cache_read_tokens":5000,"output_tokens":2000}
+        """
+        try (sample + "\n").write(to: logDir.appendingPathComponent("transcript.jsonl"), atomically: true, encoding: .utf8)
+
+        let store = try SQLiteStore(databasePath: tempDir.appendingPathComponent("ag.sqlite").path)
+        let provider = AntigravityUsageProvider(store: store, brainRootURL: tempDir)
+
+        let snap = await provider.fetchSnapshot()
+        XCTAssertEqual(snap.kind, .antigravity)
+        XCTAssertEqual(snap.totalTokens, 22_000)
+        XCTAssertEqual(snap.dayTokens, 22_000)
+        XCTAssertEqual(snap.quotaWindows.count, 2)
+        XCTAssertTrue(snap.cost1dUSD > 0)
+    }
+
     @MainActor
     func testAppStateCapsuleUrgentSelection() async {
-        let state = AppState(registry: .makeDefaultMock())
+        let state = AppState(registry: .makeDefaultMock(), enableBackgroundRefresh: false)
         await state.refreshAll()
 
         state.activeTab = .agent(.codex)

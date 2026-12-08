@@ -17,8 +17,12 @@ struct AgentDetailView: View {
                         .font(.system(size: 11))
                         .foregroundStyle(Color.orange.opacity(0.95))
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Button("重新验证") {
-                        Task { await appState.refreshAll() }
+                    Button(snapshot.kind == .deepseek ? "去设置" : "立即刷新") {
+                        if snapshot.kind == .deepseek {
+                            appState.isSettingsPresented = true
+                        } else {
+                            Task { await appState.refreshAll() }
+                        }
                     }
                     .font(.system(size: 11, weight: .semibold))
                     .padding(.horizontal, 9)
