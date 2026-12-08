@@ -69,21 +69,25 @@ struct AgentDetailView: View {
                                     .font(.system(size: 11))
                                     .foregroundStyle(.white.opacity(0.58))
                                 Spacer()
-                                Text("已用 \(window.usedPercent)%")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(.white.opacity(0.58))
-                            }
-
-                            GeometryReader { geo in
-                                ZStack(alignment: .leading) {
-                                    Capsule()
-                                        .fill(Color.white.opacity(0.14))
-                                    Capsule()
-                                        .fill(winColor.gradient)
-                                        .frame(width: isExpired ? 0 : geo.size.width * CGFloat(window.remainingPercent) / 100.0)
+                                if window.subLabel != "Tokens" {
+                                    Text("已用 \(window.usedPercent)%")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(.white.opacity(0.58))
                                 }
                             }
-                            .frame(height: 6)
+
+                            if window.subLabel != "Tokens" {
+                                GeometryReader { geo in
+                                    ZStack(alignment: .leading) {
+                                        Capsule()
+                                            .fill(Color.white.opacity(0.14))
+                                        Capsule()
+                                            .fill(winColor.gradient)
+                                            .frame(width: isExpired ? 0 : geo.size.width * CGFloat(window.remainingPercent) / 100.0)
+                                    }
+                                }
+                                .frame(height: 6)
+                            }
                         }
                     }
 

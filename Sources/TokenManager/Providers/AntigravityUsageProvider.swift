@@ -9,10 +9,6 @@ public struct AntigravityUsageProvider: UsageProvider {
     private let store: SQLiteStore
     private let brainRootURL: URL
 
-    /// Reference token budgets used to visualize rolling 5h & 7d utilization until official quota API is available.
-    private let referenceFiveHourTokens: Double = 25_000_000
-    private let referenceWeeklyTokens: Double = 250_000_000
-
     public init(
         store: SQLiteStore,
         brainRootURL: URL = FileManager.default.homeDirectoryForCurrentUser
@@ -34,26 +30,22 @@ public struct AntigravityUsageProvider: UsageProvider {
         let rolling5hTokens = computeRecentTokens(in: transcriptFiles, since: now.addingTimeInterval(-5 * 3600))
         let rolling7dTokens = computeWeeklyTokens(from: rollups, now: now)
 
-        let used5hPct = min(100, Int((Double(rolling5hTokens) / referenceFiveHourTokens * 100.0).rounded()))
-        let rem5hPct = max(0, 100 - used5hPct)
-
-        let used7dPct = min(100, Int((Double(rolling7dTokens) / referenceWeeklyTokens * 100.0).rounded()))
-        let rem7dPct = max(0, 100 - used7dPct)
-
         let windows = [
             QuotaWindow(
                 id: "5h",
-                label: "5小时限额（本地估算）",
-                resetText: "近5小时已用 \(TokenFormatter.formatTokens(rolling5hTokens))",
-                remainingPercent: rem5hPct,
-                valueText: "\(rem5hPct)%"
+                label: "近 5 小时消耗（本地实测）",
+                resetText: "官方暂未开放配额 API",
+                remainingPercent: 100,
+                valueText: TokenFormatter.formatTokens(rolling5hTokens),
+                subLabel: "Tokens"
             ),
             QuotaWindow(
                 id: "weekly",
-                label: "周限额（本地估算）",
-                resetText: "近7天已用 \(TokenFormatter.formatTokens(rolling7dTokens))",
-                remainingPercent: rem7dPct,
-                valueText: "\(rem7dPct)%"
+                label: "近 7 天消耗（本地实测）",
+                resetText: "本机全部对话汇总",
+                remainingPercent: 100,
+                valueText: TokenFormatter.formatTokens(rolling7dTokens),
+                subLabel: "Tokens"
             )
         ]
 
@@ -61,17 +53,16 @@ public struct AntigravityUsageProvider: UsageProvider {
             ? .degraded(message: "未在 ~/.gemini/antigravity/brain 发现本地对话日志。")
             : .healthy
 
-        let minRemaining = min(rem5hPct, rem7dPct)
         let mostUsedModel = detectMostRecentModel(from: rollups) ?? "Gemini / Antigravity"
 
         return AgentUsageSnapshot(
             kind: .antigravity,
-            quotaTitle: "周限额",
-            resetText: "近7天已用 \(TokenFormatter.formatTokens(rolling7dTokens))",
+            quotaTitle: "近 7 天消耗",
+            resetText: "本地实测 · 无官方配额 API",
             capsuleResetText: "本地统计",
-            remainingPercent: minRemaining,
-            heroValueText: "\(rem7dPct)%",
-            heroSubLabel: "剩余",
+            remainingPercent: 100,
+            heroValueText: TokenFormatter.formatTokens(rolling7dTokens),
+            heroSubLabel: "近7天",
             quotaWindows: windows,
             dayTokens: metrics.dayTokens,
             monthTokens: metrics.monthTokens,
@@ -199,8 +190,9 @@ public struct AntigravityUsageProvider: UsageProvider {
                     continue
                 }
                 let input = (obj["input_tokens"] as? NSNumber)?.int64Value ?? 0
+                let cacheRead = (obj["cache_read_tokens"] as? NSNumber)?.int64Value ?? 0
                 let output = (obj["output_tokens"] as? NSNumber)?.int64Value ?? 0
-                total += (input + output)
+                total += (input + cacheRead + output)
             }
         }
         return total

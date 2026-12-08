@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 
 public struct CodexRateLimitState: Sendable {
     public var primaryUsedPercent: Double?
@@ -35,8 +36,10 @@ public struct CodexUsageProvider: UsageProvider {
         let sessionFiles = discoverSessionFiles()
         await ingestIncrementally(files: sessionFiles)
 
-        let rollups = (try? await store.fetchDailyRollups(provider: AgentKind.codex.rawValue)) ?? []
-        let metrics = UsageAggregator.aggregate(rollups: rollups)
+        let jsonlRollups = (try? await store.fetchDailyRollups(provider: AgentKind.codex.rawValue)) ?? []
+        let sqliteHistory = readHistoricalThreadsFromCodexStateDB(excludingJSONLFiles: sessionFiles)
+        let combinedRollups = jsonlRollups + sqliteHistory.rollups
+        let metrics = UsageAggregator.aggregate(rollups: combinedRollups)
 
         // Network-first: try live ChatGPT/Codex usage endpoint via ~/.codex/auth.json, fallback to local session JSONL rate_limits
         let networkLimits = await fetchRemoteRateLimits()
@@ -95,6 +98,8 @@ public struct CodexUsageProvider: UsageProvider {
         let planLabel = latestLimits?.planType?.capitalized ?? (sessionFiles.isEmpty ? "未检测" : "ChatGPT / Codex")
         let creditsValue = latestLimits?.creditsBalance ?? "0"
 
+        let totalThreadCount = max(sessionFiles.count, sqliteHistory.threadCount)
+
         return AgentUsageSnapshot(
             kind: .codex,
             quotaTitle: primaryWindow.label,
@@ -110,7 +115,7 @@ public struct CodexUsageProvider: UsageProvider {
             planName: planLabel,
             creditsLabel: "积分余额",
             creditsValue: creditsValue,
-            resetCountText: "\(sessionFiles.count) 会话",
+            resetCountText: "\(totalThreadCount) 会话",
             cost30dUSD: metrics.cost30dUSD,
             cost1dUSD: metrics.cost1dUSD,
             dailyCostSeries: metrics.dailyCostSeries,
@@ -295,6 +300,80 @@ public struct CodexUsageProvider: UsageProvider {
             planType: json["plan_type"] as? String,
             timestamp: Date()
         )
+    }
+
+    /// Reads historical threads from ~/.codex/state_*.sqlite (read-only) for sessions whose .jsonl files
+    /// were migrated/cleaned up, preventing double-counting with active .jsonl files on disk.
+    private func readHistoricalThreadsFromCodexStateDB(excludingJSONLFiles jsonlFiles: [URL]) -> (rollups: [DailyUsageRollup], threadCount: Int) {
+        let fm = FileManager.default
+        guard let entries = try? fm.contentsOfDirectory(at: codexRootURL, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles]) else {
+            return ([], 0)
+        }
+        let stateDBs = entries
+            .filter { $0.lastPathComponent.hasPrefix("state_") && $0.pathExtension == "sqlite" }
+            .sorted { a, b in
+                let da = (try? a.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                let db = (try? b.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                return da > db
+            }
+        guard let dbURL = stateDBs.first else { return ([], 0) }
+
+        var db: OpaquePointer?
+        guard sqlite3_open_v2(dbURL.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let db else {
+            sqlite3_close(db)
+            return ([], 0)
+        }
+        defer { sqlite3_close(db) }
+
+        let activePaths = Set(jsonlFiles.map { $0.standardizedFileURL.path })
+        let sql = "SELECT rollout_path, updated_at, tokens_used, COALESCE(model, 'gpt-5-codex') FROM threads WHERE tokens_used > 0;"
+        var stmt: OpaquePointer?
+        defer { sqlite3_finalize(stmt) }
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
+            return ([], 0)
+        }
+
+        var rollups: [DailyUsageRollup] = []
+        var totalThreads = 0
+
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            totalThreads += 1
+            let rolloutPath = sqlite3_column_text(stmt, 0).map { String(cString: $0) } ?? ""
+            if !rolloutPath.isEmpty, activePaths.contains(URL(fileURLWithPath: rolloutPath).standardizedFileURL.path) {
+                continue
+            }
+            let updatedAt = sqlite3_column_int64(stmt, 1)
+            let tokensUsed = sqlite3_column_int64(stmt, 2)
+            let model = sqlite3_column_text(stmt, 3).map { String(cString: $0) } ?? "gpt-5-codex"
+            guard tokensUsed > 0 else { continue }
+
+            let date = Date(timeIntervalSince1970: TimeInterval(updatedAt))
+            let dateKey = UsageAggregator.dateKey(from: date)
+            // Codex threads table stores combined tokens; approximate typical coding-agent split (92% input w/ 65% cache, 8% output)
+            let approxOutput = Int64(Double(tokensUsed) * 0.08)
+            let approxInput = max(0, tokensUsed - approxOutput)
+            let approxCacheRead = Int64(Double(approxInput) * 0.65)
+            let cost = PricingEngine.estimateCostUSD(
+                model: model,
+                provider: .codex,
+                inputTokens: approxInput,
+                outputTokens: approxOutput,
+                cacheReadTokens: approxCacheRead
+            )
+
+            rollups.append(DailyUsageRollup(
+                provider: AgentKind.codex.rawValue,
+                model: model,
+                dateKey: dateKey,
+                inputTokens: approxInput,
+                outputTokens: approxOutput,
+                cacheReadTokens: 0,
+                cacheWriteTokens: 0,
+                estimatedCostUSD: cost
+            ))
+        }
+
+        return (rollups, totalThreads)
     }
 
     /// Reads the tail of the most recent session files to extract the freshest rate_limits snapshot.
