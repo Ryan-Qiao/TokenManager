@@ -14,8 +14,8 @@ final class WindowManager: NSObject {
     private var capsulePanel: FloatingPanel?
     nonisolated(unsafe) private var outsideClickMonitor: Any?
 
-    private let panelSize = NSSize(width: 540, height: 610)
-    private let capsuleSize = NSSize(width: 270, height: 38)
+    private let panelSize = NSSize(width: 556, height: 660)
+    private let capsuleSize = NSSize(width: 280, height: 36)
 
     init(appState: AppState) {
         self.appState = appState
@@ -135,14 +135,8 @@ final class WindowManager: NSObject {
     @objc private func menuQuit() { NSApp.terminate(nil) }
 
     private func setupCapsulePanel() {
-        let screenFrame = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        let origin = NSPoint(
-            x: screenFrame.midX - capsuleSize.width / 2,
-            y: screenFrame.minY + 24
-        )
-
         let panel = FloatingPanel(
-            contentRect: NSRect(origin: origin, size: capsuleSize),
+            contentRect: NSRect(origin: .zero, size: capsuleSize),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -158,8 +152,9 @@ final class WindowManager: NSObject {
         let hosting = NSHostingView(rootView: CapsuleView(appState: appState))
         hosting.frame = NSRect(origin: .zero, size: capsuleSize)
         panel.contentView = hosting
-        panel.orderFrontRegardless()
         self.capsulePanel = panel
+        positionPanelsNearStatusItem(panelVisible: true)
+        panel.orderFrontRegardless()
     }
 
     private func setupMainPanel() {
@@ -181,30 +176,47 @@ final class WindowManager: NSObject {
         hosting.frame = NSRect(origin: .zero, size: panelSize)
         panel.contentView = hosting
         self.mainPanel = panel
-        repositionMainPanelAboveCapsule()
+        positionPanelsNearStatusItem(panelVisible: true)
     }
 
-    private func repositionMainPanelAboveCapsule() {
-        guard let mainPanel else { return }
-        let screenFrame = (capsulePanel?.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        let targetX: CGFloat
-        let targetY: CGFloat
+    private func positionPanelsNearStatusItem(panelVisible: Bool) {
+        let statusFrame = statusItem?.button?.window?.frame
+        let targetScreen = NSScreen.screens.first { screen in
+            guard let statusFrame else { return false }
+            return screen.frame.contains(NSPoint(x: statusFrame.midX, y: statusFrame.midY))
+        } ?? NSScreen.main
+        let visibleFrame = targetScreen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
 
-        if let capsuleFrame = capsulePanel?.frame {
-            let proposedX = capsuleFrame.midX - panelSize.width / 2
-            let proposedY = capsuleFrame.maxY + 14
-            targetX = min(max(proposedX, screenFrame.minX + 16), screenFrame.maxX - panelSize.width - 16)
-            if proposedY + panelSize.height <= screenFrame.maxY - 12 {
-                targetY = proposedY
-            } else {
-                targetY = max(screenFrame.minY + 16, capsuleFrame.minY - panelSize.height - 14)
+        let topAnchorY: CGFloat = {
+            if let statusFrame {
+                return min(statusFrame.minY, visibleFrame.maxY) - 8
             }
-        } else {
-            targetX = screenFrame.midX - panelSize.width / 2
-            targetY = screenFrame.midY - panelSize.height / 2
-        }
+            return visibleFrame.maxY - 8
+        }()
 
-        mainPanel.setFrame(NSRect(origin: NSPoint(x: targetX, y: targetY), size: panelSize), display: true)
+        let anchorRightX: CGFloat = {
+            if let statusFrame {
+                return min(statusFrame.maxX + 16, visibleFrame.maxX - 12)
+            }
+            return visibleFrame.maxX - 14
+        }()
+
+        let panelX = max(visibleFrame.minX + 12, anchorRightX - panelSize.width)
+        let panelY = max(visibleFrame.minY + capsuleSize.height + 24, topAnchorY - panelSize.height)
+        mainPanel?.setFrame(NSRect(origin: NSPoint(x: panelX, y: panelY), size: panelSize), display: true)
+
+        if let capsulePanel {
+            let capX: CGFloat
+            let capY: CGFloat
+            if panelVisible {
+                capX = panelX + (panelSize.width - capsuleSize.width) / 2
+                capY = max(visibleFrame.minY + 12, panelY - capsuleSize.height - 10)
+            } else {
+                capX = max(visibleFrame.minX + 12, anchorRightX - capsuleSize.width)
+                capY = topAnchorY - capsuleSize.height
+            }
+            capsulePanel.setFrame(NSRect(origin: NSPoint(x: capX, y: capY), size: capsuleSize), display: true)
+        }
     }
 
     func toggleMainPanel() {
@@ -217,7 +229,7 @@ final class WindowManager: NSObject {
 
     func showMainPanel() {
         guard let mainPanel else { return }
-        repositionMainPanelAboveCapsule()
+        positionPanelsNearStatusItem(panelVisible: true)
         mainPanel.alphaValue = 0
         mainPanel.orderFrontRegardless()
         mainPanel.makeKey()
@@ -240,6 +252,7 @@ final class WindowManager: NSObject {
             Task { @MainActor in
                 if !self.appState.isPanelVisible {
                     mainPanel.orderOut(nil)
+                    self.positionPanelsNearStatusItem(panelVisible: false)
                 }
             }
         })

@@ -15,11 +15,14 @@ struct CapsuleView: View {
         Button {
             appState.onTogglePanelRequested?()
         } label: {
-            HStack(spacing: 9) {
+            HStack(spacing: 8) {
+                if let snap {
+                    AgentIconView(kind: snap.kind, size: 16)
+                }
                 Circle()
-                    .strokeBorder(ringColor, lineWidth: 2.2)
-                    .frame(width: 13, height: 13)
-                    .shadow(color: ringColor.opacity(0.75), radius: 5)
+                    .strokeBorder(ringColor, lineWidth: 2.0)
+                    .frame(width: 11, height: 11)
+                    .shadow(color: ringColor.opacity(0.75), radius: 4)
 
                 Text(capsuleTitle(for: snap))
                     .font(.system(size: 12, weight: .medium))
@@ -30,11 +33,18 @@ struct CapsuleView: View {
             .frame(height: 36)
             .background {
                 ZStack {
-                    VisualEffectView(material: .hudWindow, blendingMode: .behindWindow, cornerRadius: 18)
+                    VisualEffectView(material: .fullScreenUI, blendingMode: .behindWindow, cornerRadius: 18)
                     Capsule()
-                        .fill(Color.black.opacity(0.45))
+                        .fill(Color.black.opacity(0.24))
                     Capsule()
-                        .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.32), Color.white.opacity(0.12)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 1
+                        )
                 }
             }
             .clipShape(Capsule())

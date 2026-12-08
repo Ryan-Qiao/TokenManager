@@ -7,12 +7,36 @@ struct GlassCard<Content: View>: View {
     var body: some View {
         content()
             .padding(padding)
-            .background(Color.white.opacity(0.048))
+            .background {
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color(red: 0.08, green: 0.09, blue: 0.13).opacity(0.54),
+                                Color(red: 0.04, green: 0.05, blue: 0.08).opacity(0.44)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+            }
             .overlay(
-                RoundedRectangle(cornerRadius: 15)
-                    .strokeBorder(Color.white.opacity(0.09), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 16)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.22),
+                                Color.white.opacity(0.07),
+                                Color.white.opacity(0.12)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1
+                    )
             )
-            .clipShape(RoundedRectangle(cornerRadius: 15))
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+            .shadow(color: Color.black.opacity(0.30), radius: 10, x: 0, y: 5)
     }
 }
 
@@ -21,28 +45,41 @@ struct MainPanelView: View {
 
     var body: some View {
         ZStack {
-            VisualEffectView(material: .hudWindow, blendingMode: .behindWindow, cornerRadius: 22)
-            RoundedRectangle(cornerRadius: 22)
-                .fill(Color(red: 0.06, green: 0.07, blue: 0.11).opacity(0.62))
+            VisualEffectView(material: .fullScreenUI, blendingMode: .behindWindow, cornerRadius: 24)
+            RoundedRectangle(cornerRadius: 24)
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(0.09),
+                            Color(red: 0.04, green: 0.05, blue: 0.09).opacity(0.18),
+                            Color(red: 0.03, green: 0.04, blue: 0.08).opacity(0.28)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
 
             VStack(spacing: 12) {
                 headerBar
                 tabStrip
 
-                Group {
-                    switch appState.activeTab {
-                    case .overview:
-                        OverviewView(appState: appState)
-                    case .agent(let kind):
-                        if let snap = appState.snapshots[kind] {
-                            AgentDetailView(appState: appState, snapshot: snap)
-                        } else {
-                            ProgressView("正在加载 \(kind.displayName)…")
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                ScrollView(.vertical, showsIndicators: false) {
+                    Group {
+                        switch appState.activeTab {
+                        case .overview:
+                            OverviewView(appState: appState)
+                        case .agent(let kind):
+                            if let snap = appState.snapshots[kind] {
+                                AgentDetailView(appState: appState, snapshot: snap)
+                            } else {
+                                ProgressView("正在加载 \(kind.displayName)…")
+                                    .frame(maxWidth: .infinity, minHeight: 360)
+                            }
                         }
                     }
+                    .padding(.vertical, 2)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 footerBar
             }
@@ -54,10 +91,21 @@ struct MainPanelView: View {
             }
         }
         .overlay(
-            RoundedRectangle(cornerRadius: 22)
-                .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 24)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(0.36),
+                            Color.white.opacity(0.10),
+                            Color.white.opacity(0.20)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1.1
+                )
         )
-        .clipShape(RoundedRectangle(cornerRadius: 22))
+        .clipShape(RoundedRectangle(cornerRadius: 24))
         .preferredColorScheme(.dark)
     }
 
@@ -133,7 +181,7 @@ struct MainPanelView: View {
         HStack(spacing: 6) {
             tabPill(
                 title: "总览",
-                dotColor: nil,
+                agentKind: nil,
                 systemIcon: "square.grid.2x2",
                 isSelected: appState.activeTab == .overview
             ) {
@@ -143,12 +191,11 @@ struct MainPanelView: View {
 
             Spacer(minLength: 4)
 
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 ForEach(appState.orderedEnabledAgents) { kind in
-                    let isExpired = appState.snapshots[kind].map { !$0.health.isHealthy } ?? false
                     tabPill(
                         title: kind.displayName,
-                        dotColor: isExpired ? .orange : kind.accentColor,
+                        agentKind: kind,
                         systemIcon: nil,
                         isSelected: appState.activeTab == .agent(kind)
                     ) {
@@ -162,7 +209,7 @@ struct MainPanelView: View {
 
     private func tabPill(
         title: String,
-        dotColor: Color?,
+        agentKind: AgentKind?,
         systemIcon: String?,
         isSelected: Bool,
         action: @escaping () -> Void
@@ -173,21 +220,19 @@ struct MainPanelView: View {
                     Image(systemName: systemIcon)
                         .font(.system(size: 10.5))
                 }
-                if let dotColor {
-                    Circle()
-                        .fill(dotColor)
-                        .frame(width: 6.5, height: 6.5)
+                if let agentKind {
+                    AgentIconView(kind: agentKind, size: 15)
                 }
                 Text(title)
                     .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .foregroundStyle(isSelected ? .white : .white.opacity(0.56))
-            .background(isSelected ? Color.white.opacity(0.18) : Color.white.opacity(0.045))
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4.5)
+            .foregroundStyle(isSelected ? .white : .white.opacity(0.68))
+            .background(isSelected ? Color.white.opacity(0.20) : Color.black.opacity(0.22))
             .overlay(
                 Capsule()
-                    .strokeBorder(isSelected ? Color.white.opacity(0.25) : Color.white.opacity(0.09), lineWidth: 1)
+                    .strokeBorder(isSelected ? Color.white.opacity(0.32) : Color.white.opacity(0.12), lineWidth: 1)
             )
             .clipShape(Capsule())
         }

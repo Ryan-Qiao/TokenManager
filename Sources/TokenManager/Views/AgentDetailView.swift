@@ -123,14 +123,7 @@ struct AgentDetailView: View {
                             .overlay(Color.white.opacity(0.08))
 
                         HStack {
-                            RoundedRectangle(cornerRadius: 6)
-                                .fill(Color.white.opacity(0.92))
-                                .frame(width: 38, height: 24)
-                                .overlay {
-                                    Text(snapshot.kind.shortCode)
-                                        .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                        .foregroundStyle(.black)
-                                }
+                            AgentIconView(kind: snapshot.kind, size: 28)
                             Spacer()
                             VStack(alignment: .trailing, spacing: 1) {
                                 Text("额度重置")

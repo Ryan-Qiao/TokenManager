@@ -4,7 +4,7 @@ struct OverviewView: View {
     @Bindable var appState: AppState
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 9) {
             // 汇总指标三栏
             HStack(spacing: 8) {
                 summaryMetricCard(
@@ -93,23 +93,21 @@ struct OverviewView: View {
                 appState.onCapsuleSummaryChanged?()
             }
         } label: {
-            GlassCard(padding: 10) {
+            GlassCard(padding: 9) {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: 6) {
-                            Circle()
-                                .fill(barColor)
-                                .frame(width: 7, height: 7)
+                            AgentIconView(kind: snap.kind, size: 16)
                             Text(snap.kind.displayName)
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(.white)
                             Text(snap.planName)
                                 .font(.system(size: 11))
-                                .foregroundStyle(.white.opacity(0.48))
+                                .foregroundStyle(.white.opacity(0.50))
                             Spacer()
                             Text(isExpired ? "登录态已过期" : snap.resetText)
                                 .font(.system(size: 11))
-                                .foregroundStyle(isExpired ? Color.orange : .white.opacity(0.48))
+                                .foregroundStyle(isExpired ? Color.orange : .white.opacity(0.50))
                         }
                         GeometryReader { geo in
                             ZStack(alignment: .leading) {
