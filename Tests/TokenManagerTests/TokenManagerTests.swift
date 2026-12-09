@@ -123,6 +123,7 @@ final class TokenManagerTests: XCTestCase {
         XCTAssertEqual(snap.totalTokens, 22_000)
         XCTAssertEqual(snap.dayTokens, 22_000)
         XCTAssertEqual(snap.quotaWindows.count, 2)
+        XCTAssertEqual(snap.creditsValue, "Gemini 4 Neon")
         XCTAssertTrue(snap.cost1dUSD > 0)
     }
 

@@ -117,15 +117,28 @@ struct AgentDetailView: View {
                                 .minimumScaleFactor(0.8)
                         }
 
-                        HStack {
-                            Text(snapshot.creditsLabel)
-                                .font(.system(size: 12.5))
-                                .foregroundStyle(.white.opacity(0.58))
-                            Spacer()
-                            Text(isExpired ? "过期" : snapshot.creditsValue)
-                                .font(.system(size: 13.5, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(isExpired ? .orange : .white)
-                                .lineLimit(1)
+                        if snapshot.creditsValue.count > 6 {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(snapshot.creditsLabel)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(.white.opacity(0.58))
+                                Text(isExpired ? "过期" : snapshot.creditsValue)
+                                    .font(.system(size: 13.5, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(isExpired ? .orange : .white)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                            }
+                        } else {
+                            HStack {
+                                Text(snapshot.creditsLabel)
+                                    .font(.system(size: 12.5))
+                                    .foregroundStyle(.white.opacity(0.58))
+                                Spacer()
+                                Text(isExpired ? "过期" : snapshot.creditsValue)
+                                    .font(.system(size: 13.5, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(isExpired ? .orange : .white)
+                                    .lineLimit(1)
+                            }
                         }
 
                         Spacer(minLength: 4)
@@ -145,7 +158,7 @@ struct AgentDetailView: View {
                     }
                     .frame(minHeight: 124)
                 }
-                .frame(width: 172)
+                .frame(width: 184)
             }
 
             // 成本估算区（无边框，悬浮 Tooltip 跟随鼠标，绝不撑开布局）
