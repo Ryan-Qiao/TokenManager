@@ -25,6 +25,9 @@ if [ -d "$BIN_DIR/TokenManager_TokenManager.bundle" ]; then
     cp -R "$BIN_DIR/TokenManager_TokenManager.bundle" "$RES_DIR/"
 fi
 cp -R "$ROOT_DIR/Sources/TokenManager/Resources/Icons" "$RES_DIR/"
+if [ -f "$ROOT_DIR/Sources/TokenManager/Resources/AppIcon.icns" ]; then
+    cp "$ROOT_DIR/Sources/TokenManager/Resources/AppIcon.icns" "$RES_DIR/AppIcon.icns"
+fi
 
 cat > "$CONTENTS/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -35,6 +38,8 @@ cat > "$CONTENTS/Info.plist" <<'PLIST'
     <string>zh_CN</string>
     <key>CFBundleExecutable</key>
     <string>TokenManager</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>com.ryanqiao.TokenManager</string>
     <key>CFBundleInfoDictionaryVersion</key>
@@ -65,6 +70,7 @@ if [ "${1:-}" = "--install" ]; then
     echo "==> Installing to $INSTALL_PATH..."
     rm -rf "$INSTALL_PATH"
     cp -R "$APP_BUNDLE" "$INSTALL_PATH"
+    touch "$INSTALL_PATH"
     echo "==> Installed! Launch with:"
     echo "    open \"$INSTALL_PATH\""
 else
