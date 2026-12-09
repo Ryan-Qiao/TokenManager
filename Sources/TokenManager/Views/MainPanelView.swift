@@ -145,16 +145,16 @@ struct MainPanelView: View {
             HStack(spacing: 6) {
                 if let systemIcon {
                     Image(systemName: systemIcon)
-                        .font(.system(size: 13))
+                        .font(.system(size: 14))
                 }
                 if let agentKind {
-                    AgentIconView(kind: agentKind, size: 20)
+                    AgentIconView(kind: agentKind, size: 21)
                 }
                 Text(title)
-                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+                    .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium))
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 6.5)
             .foregroundStyle(isSelected ? .white : .white.opacity(0.74))
             .background(isSelected ? Color.white.opacity(0.22) : Color.black.opacity(0.20))
             .overlay(
@@ -170,12 +170,12 @@ struct MainPanelView: View {
         HStack {
             HStack(spacing: 6) {
                 Text(appState.formattedLastUpdated)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.45))
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(.white.opacity(0.5))
 
                 if appState.degradedCount > 0 {
                     Text("· \(appState.degradedCount) 项需重新验证")
-                        .font(.system(size: 11))
+                        .font(.system(size: 12.5))
                         .foregroundStyle(.orange)
                 }
             }
