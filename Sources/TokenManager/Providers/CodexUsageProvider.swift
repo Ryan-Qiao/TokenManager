@@ -327,7 +327,9 @@ public struct CodexUsageProvider: UsageProvider {
         defer { sqlite3_close(db) }
 
         let activePaths = Set(jsonlFiles.map { $0.standardizedFileURL.path })
-        let sql = "SELECT rollout_path, updated_at, tokens_used, COALESCE(model, 'gpt-5-codex') FROM threads WHERE tokens_used > 0;"
+        let turnDateWeights = readTurnDateWeightsFromHistoryDB()
+
+        let sql = "SELECT id, rollout_path, created_at, tokens_used, COALESCE(model, 'gpt-5-codex') FROM threads WHERE tokens_used > 0;"
         var stmt: OpaquePointer?
         defer { sqlite3_finalize(stmt) }
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
@@ -339,42 +341,98 @@ public struct CodexUsageProvider: UsageProvider {
 
         while sqlite3_step(stmt) == SQLITE_ROW {
             totalThreads += 1
-            let rolloutPath = sqlite3_column_text(stmt, 0).map { String(cString: $0) } ?? ""
+            let threadId = sqlite3_column_text(stmt, 0).map { String(cString: $0) } ?? ""
+            let rolloutPath = sqlite3_column_text(stmt, 1).map { String(cString: $0) } ?? ""
             if !rolloutPath.isEmpty, activePaths.contains(URL(fileURLWithPath: rolloutPath).standardizedFileURL.path) {
                 continue
             }
-            let updatedAt = sqlite3_column_int64(stmt, 1)
-            let tokensUsed = sqlite3_column_int64(stmt, 2)
-            let model = sqlite3_column_text(stmt, 3).map { String(cString: $0) } ?? "gpt-5-codex"
+            let createdAt = sqlite3_column_int64(stmt, 2)
+            let tokensUsed = sqlite3_column_int64(stmt, 3)
+            let model = sqlite3_column_text(stmt, 4).map { String(cString: $0) } ?? "gpt-5-codex"
             guard tokensUsed > 0 else { continue }
 
-            let date = Date(timeIntervalSince1970: TimeInterval(updatedAt))
-            let dateKey = UsageAggregator.dateKey(from: date)
-            // Codex threads table stores combined tokens; approximate typical coding-agent split (92% input w/ 65% cache, 8% output)
-            let approxOutput = Int64(Double(tokensUsed) * 0.08)
-            let approxInput = max(0, tokensUsed - approxOutput)
-            let approxCacheRead = Int64(Double(approxInput) * 0.65)
-            let cost = PricingEngine.estimateCostUSD(
-                model: model,
-                provider: .codex,
-                inputTokens: approxInput,
-                outputTokens: approxOutput,
-                cacheReadTokens: approxCacheRead
-            )
+            // Distribute tokens across actual turn dates when available; otherwise fall back to created_at (never updated_at).
+            let dateDistribution: [(dateKey: String, fraction: Double)]
+            if let countsByDate = turnDateWeights[threadId], !countsByDate.isEmpty {
+                let totalTurns = Double(countsByDate.values.reduce(0, +))
+                dateDistribution = countsByDate.map { ($0.key, Double($0.value) / max(1.0, totalTurns)) }
+            } else {
+                let fallbackKey = UsageAggregator.dateKey(from: Date(timeIntervalSince1970: TimeInterval(createdAt)))
+                dateDistribution = [(fallbackKey, 1.0)]
+            }
 
-            rollups.append(DailyUsageRollup(
-                provider: AgentKind.codex.rawValue,
-                model: model,
-                dateKey: dateKey,
-                inputTokens: approxInput,
-                outputTokens: approxOutput,
-                cacheReadTokens: 0,
-                cacheWriteTokens: 0,
-                estimatedCostUSD: cost
-            ))
+            for (dateKey, fraction) in dateDistribution {
+                let dayTokens = Int64((Double(tokensUsed) * fraction).rounded())
+                guard dayTokens > 0 else { continue }
+
+                // Codex threads table stores combined tokens; approximate typical coding-agent split (92% input w/ 65% cache, 8% output)
+                let approxOutput = Int64(Double(dayTokens) * 0.08)
+                let approxInput = max(0, dayTokens - approxOutput)
+                let approxCacheRead = Int64(Double(approxInput) * 0.65)
+                let cost = PricingEngine.estimateCostUSD(
+                    model: model,
+                    provider: .codex,
+                    inputTokens: approxInput,
+                    outputTokens: approxOutput,
+                    cacheReadTokens: approxCacheRead
+                )
+
+                rollups.append(DailyUsageRollup(
+                    provider: AgentKind.codex.rawValue,
+                    model: model,
+                    dateKey: dateKey,
+                    inputTokens: approxInput,
+                    outputTokens: approxOutput,
+                    cacheReadTokens: 0,
+                    cacheWriteTokens: 0,
+                    estimatedCostUSD: cost
+                ))
+            }
         }
 
         return (rollups, totalThreads)
+    }
+
+    /// Reads per-turn timestamps from ~/.codex/thread_history_*.sqlite (read-only) to build
+    /// thread_id -> [YYYY-MM-DD: turn_count] weights for accurate daily token attribution.
+    private func readTurnDateWeightsFromHistoryDB() -> [String: [String: Int]] {
+        let fm = FileManager.default
+        guard let entries = try? fm.contentsOfDirectory(at: codexRootURL, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles]) else {
+            return [:]
+        }
+        let historyDBs = entries
+            .filter { $0.lastPathComponent.hasPrefix("thread_history_") && $0.pathExtension == "sqlite" }
+            .sorted { a, b in
+                let da = (try? a.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                let db = (try? b.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                return da > db
+            }
+        guard let dbURL = historyDBs.first else { return [:] }
+
+        var db: OpaquePointer?
+        guard sqlite3_open_v2(dbURL.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let db else {
+            sqlite3_close(db)
+            return [:]
+        }
+        defer { sqlite3_close(db) }
+
+        let sql = "SELECT thread_id, started_at FROM thread_turns WHERE started_at IS NOT NULL;"
+        var stmt: OpaquePointer?
+        defer { sqlite3_finalize(stmt) }
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
+            return [:]
+        }
+
+        var weights: [String: [String: Int]] = [:]
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            guard let idPtr = sqlite3_column_text(stmt, 0) else { continue }
+            let threadId = String(cString: idPtr)
+            let startedAt = sqlite3_column_int64(stmt, 1)
+            guard startedAt > 0 else { continue }
+            let key = UsageAggregator.dateKey(from: Date(timeIntervalSince1970: TimeInterval(startedAt)))
+            weights[threadId, default: [:]][key, default: 0] += 1
+        }
+        return weights
     }
 
     /// Reads the tail of the most recent session files to extract the freshest rate_limits snapshot.
