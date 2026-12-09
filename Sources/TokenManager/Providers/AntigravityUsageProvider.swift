@@ -53,12 +53,12 @@ public struct AntigravityUsageProvider: UsageProvider {
             ? .degraded(message: "未在 ~/.gemini/antigravity/brain 发现本地对话日志。")
             : .healthy
 
-        let mostUsedModel = detectMostRecentModel(from: rollups) ?? "Gemini / Antigravity"
+        let primaryModel = detectPrimaryModel(from: rollups, now: now) ?? "Antigravity"
 
         return AgentUsageSnapshot(
             kind: .antigravity,
             quotaTitle: "近 7 天消耗",
-            resetText: "本地实测 · 无官方配额 API",
+            resetText: "本地实测",
             capsuleResetText: "本地统计",
             remainingPercent: 100,
             heroValueText: TokenFormatter.formatTokens(rolling7dTokens),
@@ -69,7 +69,7 @@ public struct AntigravityUsageProvider: UsageProvider {
             totalTokens: metrics.totalTokens,
             planName: "Antigravity",
             creditsLabel: "主力模型",
-            creditsValue: mostUsedModel,
+            creditsValue: primaryModel,
             secondaryStatLabel: "本地对话",
             resetCountText: "\(transcriptFiles.count) 个",
             cost30dUSD: metrics.cost30dUSD,
@@ -213,15 +213,43 @@ public struct AntigravityUsageProvider: UsageProvider {
             .reduce(Int64(0)) { $0 + $1.totalTokens }
     }
 
-    private func detectMostRecentModel(from rollups: [DailyUsageRollup]) -> String? {
-        guard let raw = rollups.last?.model else { return nil }
-        let cleaned = raw
-            .replacingOccurrences(of: "-medium", with: "")
-            .replacingOccurrences(of: "-high", with: "")
-            .replacingOccurrences(of: "-low", with: "")
-        if cleaned.count > 12 {
-            return String(cleaned.prefix(12)) + "…"
+    private func detectPrimaryModel(from rollups: [DailyUsageRollup], now: Date) -> String? {
+        let cal = Calendar.current
+        let todayStart = cal.startOfDay(for: now)
+        var recentKeys = Set<String>()
+        for offset in 0..<30 {
+            if let d = cal.date(byAdding: .day, value: -offset, to: todayStart) {
+                recentKeys.insert(UsageAggregator.dateKey(from: d))
+            }
         }
-        return cleaned
+
+        let recentRollups = rollups.filter { recentKeys.contains($0.dateKey) }
+        let source = recentRollups.isEmpty ? rollups : recentRollups
+
+        var tokensByModel: [String: Int64] = [:]
+        for r in source {
+            tokensByModel[r.model, default: 0] += r.totalTokens
+        }
+        guard let topModel = tokensByModel.max(by: { $0.value < $1.value })?.key else {
+            return nil
+        }
+        return Self.prettyModelName(topModel)
+    }
+
+    public static func prettyModelName(_ raw: String) -> String {
+        let suffixes = ["-medium", "-high", "-low", "-thinking", "-preview"]
+        var name = raw
+        for suffix in suffixes where name.lowercased().hasSuffix(suffix) {
+            name = String(name.dropLast(suffix.count))
+        }
+        let parts = name.split(separator: "-").map { part -> String in
+            let s = String(part)
+            let lower = s.lowercased()
+            if lower == "gpt" { return "GPT" }
+            if lower == "ai" { return "AI" }
+            if s.first?.isNumber == true { return s }
+            return s.prefix(1).uppercased() + s.dropFirst()
+        }
+        return parts.joined(separator: " ")
     }
 }
