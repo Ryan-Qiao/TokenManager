@@ -112,7 +112,7 @@ struct SettingsView: View {
 
                     GlassCard(padding: 12) {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("API 凭证管理（macOS Keychain）")
+                            Text("API 凭证管理（应用私有配置）")
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(.white)
 
@@ -124,7 +124,7 @@ struct SettingsView: View {
                                     guard !deepSeekKeyInput.isEmpty else { return }
                                     appState.saveCredential(deepSeekKeyInput, for: .deepseek)
                                     deepSeekKeyInput = ""
-                                    savedToast = "已存入 macOS Keychain"
+                                    savedToast = "已保存到应用本地配置"
                                 }
                                 .font(.system(size: 11, weight: .medium))
                                 .buttonStyle(.borderedProminent)
