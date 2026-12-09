@@ -1,9 +1,9 @@
-import Charts
 import SwiftUI
 
 struct AgentDetailView: View {
     @Bindable var appState: AppState
     let snapshot: AgentUsageSnapshot
+    @State private var hoveredCostPoint: CostPoint?
 
     var body: some View {
         let isExpired = !snapshot.health.isHealthy
@@ -146,49 +146,51 @@ struct AgentDetailView: View {
                 .frame(width: 158)
             }
 
-            // 成本估算区（无边框，直接浮在液态玻璃上）
-            HStack(alignment: .center, spacing: 14) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("成本估算")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.white.opacity(0.65))
-                    Text(TokenFormatter.formatUSD(snapshot.cost30dUSD, compact: true))
-                        .font(.system(size: 19, weight: .bold, design: .monospaced))
-                        .foregroundStyle(.white)
-                    Text("近 30 天")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.white.opacity(0.5))
-                }
-                .frame(width: 96, alignment: .leading)
+            // 成本估算区（无边框，带 16 天底座细条与悬浮详情）
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .center, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("成本估算")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.white.opacity(0.65))
+                        Text(TokenFormatter.formatUSD(snapshot.cost30dUSD, compact: true))
+                            .font(.system(size: 19, weight: .bold, design: .monospaced))
+                            .foregroundStyle(.white)
+                        Text("近 30 天")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.white.opacity(0.5))
+                    }
+                    .frame(width: 96, alignment: .leading)
 
-                Chart(snapshot.dailyCostSeries) { point in
-                    BarMark(
-                        x: .value("Day", point.id),
-                        y: .value("Cost", point.costUSD)
-                    )
-                    .foregroundStyle(
-                        point.id >= snapshot.dailyCostSeries.count - 4
-                            ? Color.white.opacity(0.92)
-                            : Color.white.opacity(0.38)
-                    )
-                    .cornerRadius(3)
-                }
-                .chartXAxis(.hidden)
-                .chartYAxis(.hidden)
-                .frame(height: 56)
+                    costBarChart
+                        .frame(height: 54)
 
-                VStack(alignment: .trailing, spacing: 3) {
-                    Text("近 1 天")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.white.opacity(0.65))
-                    Text(TokenFormatter.formatUSD(snapshot.cost1dUSD, compact: false).replacingOccurrences(of: "US", with: ""))
-                        .font(.system(size: 17, weight: .bold, design: .monospaced))
-                        .foregroundStyle(.white)
-                    Text("估算值")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.white.opacity(0.5))
+                    VStack(alignment: .trailing, spacing: 3) {
+                        Text("近 1 天")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.white.opacity(0.65))
+                        Text(TokenFormatter.formatUSD(snapshot.cost1dUSD, compact: false).replacingOccurrences(of: "US", with: ""))
+                            .font(.system(size: 17, weight: .bold, design: .monospaced))
+                            .foregroundStyle(.white)
+                        Text("估算值")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.white.opacity(0.5))
+                    }
+                    .frame(width: 78, alignment: .trailing)
                 }
-                .frame(width: 78, alignment: .trailing)
+
+                if let point = hoveredCostPoint {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(snapshot.kind.accentColor)
+                            .frame(width: 6, height: 6)
+                        Text("\(point.dateLabel) · \(TokenFormatter.formatUSD(point.costUSD).replacingOccurrences(of: "US", with: "")) · \(TokenFormatter.formatTokens(point.tokens)) Tokens")
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(.white.opacity(0.82))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .transition(.opacity)
+                }
             }
 
             // Token 活动热力图区（无边框，直接浮在液态玻璃上）
@@ -230,6 +232,42 @@ struct AgentDetailView: View {
                     accentColor: snapshot.kind == .codex ? .white : snapshot.kind.accentColor,
                     granularity: appState.heatmapGranularity
                 )
+            }
+        }
+    }
+
+    private var costBarChart: some View {
+        let points = snapshot.dailyCostSeries
+        let maxCost = max(0.01, points.map(\.costUSD).max() ?? 0.01)
+
+        return HStack(alignment: .bottom, spacing: 5) {
+            ForEach(points) { point in
+                let isZero = point.costUSD <= 0.0001
+                let isRecent = point.id >= points.count - 4
+                let isHovered = hoveredCostPoint?.id == point.id
+                let barHeight: CGFloat = isZero
+                    ? 3.5
+                    : max(7, min(52, CGFloat(point.costUSD / maxCost) * 52))
+
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(
+                        isHovered
+                            ? snapshot.kind.accentColor
+                            : (isZero
+                                ? Color.white.opacity(0.14)
+                                : (isRecent ? Color.white.opacity(0.92) : Color.white.opacity(0.40)))
+                    )
+                    .frame(maxWidth: .infinity)
+                    .frame(height: barHeight)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .contentShape(Rectangle())
+                    .onHover { hovering in
+                        if hovering {
+                            hoveredCostPoint = point
+                        } else if hoveredCostPoint?.id == point.id {
+                            hoveredCostPoint = nil
+                        }
+                    }
             }
         }
     }

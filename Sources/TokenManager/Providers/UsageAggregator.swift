@@ -81,7 +81,9 @@ public enum UsageAggregator {
             let offset = (barCount - 1) - i
             let d = cal.date(byAdding: .day, value: -offset, to: todayStart) ?? todayStart
             let k = dateKey(from: d)
-            let label = offset == 0 ? "今天" : "\(offset)天前"
+            let comps = cal.dateComponents([.month, .day], from: d)
+            let md = "\(comps.month ?? 1)月\(comps.day ?? 1)日"
+            let label = offset == 0 ? "\(md) (今天)" : md
             series.append(CostPoint(
                 id: i,
                 dateLabel: label,
