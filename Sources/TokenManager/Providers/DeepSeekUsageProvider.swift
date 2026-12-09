@@ -47,7 +47,7 @@ public struct DeepSeekUsageProvider: UsageProvider {
                 remainingPercent: 100,
                 planName: "未配置 Key",
                 statusNote: "按量付费 · 待配置",
-                health: .degraded(message: "未配置 DeepSeek API Key，请点击右下角设置图标填入（安全存入 Keychain）。")
+                health: .degraded(message: "未配置 DeepSeek API Key，请点击右下角设置图标填入即可实时查询余额。")
             )
         }
 
