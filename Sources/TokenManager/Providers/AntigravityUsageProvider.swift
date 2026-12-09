@@ -33,16 +33,16 @@ public struct AntigravityUsageProvider: UsageProvider {
         let windows = [
             QuotaWindow(
                 id: "5h",
-                label: "近 5 小时消耗（本地实测）",
-                resetText: "官方暂未开放配额 API",
+                label: "近 5 小时消耗",
+                resetText: "",
                 remainingPercent: 100,
                 valueText: TokenFormatter.formatTokens(rolling5hTokens),
                 subLabel: "Tokens"
             ),
             QuotaWindow(
                 id: "weekly",
-                label: "近 7 天消耗（本地实测）",
-                resetText: "本机全部对话汇总",
+                label: "近 7 天消耗",
+                resetText: "",
                 remainingPercent: 100,
                 valueText: TokenFormatter.formatTokens(rolling7dTokens),
                 subLabel: "Tokens"
