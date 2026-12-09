@@ -129,7 +129,11 @@ final class TokenManagerTests: XCTestCase {
 
     @MainActor
     func testAppStateCapsuleUrgentSelection() async {
-        let state = AppState(registry: .makeDefaultMock(), enableBackgroundRefresh: false)
+        let suiteName = "TokenManagerTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let state = AppState(registry: .makeDefaultMock(), defaults: defaults, enableBackgroundRefresh: false)
         await state.refreshAll()
 
         state.activeTab = .agent(.codex)
@@ -139,5 +143,65 @@ final class TokenManagerTests: XCTestCase {
         state.capsuleMode = .mostUrgent
         // Antigravity mock has 64% remaining (lowest among Codex 86%, Antigravity 64%, DeepSeek 82%)
         XCTAssertEqual(state.capsuleTargetSnapshot?.kind, .antigravity)
+    }
+
+    @MainActor
+    func testAppStatePreferencePersistence() {
+        let suiteName = "TokenManagerTests.Prefs.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let s1 = AppState(registry: .makeDefaultMock(), defaults: defaults, enableBackgroundRefresh: false)
+        s1.enabledAgents = [.codex, .antigravity]
+        s1.capsuleMode = .mostUrgent
+        s1.refreshIntervalMinutes = 30
+        s1.lowQuotaAlertEnabled = false
+
+        let s2 = AppState(registry: .makeDefaultMock(), defaults: defaults, enableBackgroundRefresh: false)
+        XCTAssertEqual(s2.enabledAgents, [.codex, .antigravity])
+        XCTAssertEqual(s2.capsuleMode, .mostUrgent)
+        XCTAssertEqual(s2.refreshIntervalMinutes, 30)
+        XCTAssertFalse(s2.lowQuotaAlertEnabled)
+    }
+
+    @MainActor
+    func testQuotaAlertManagerDeduplicationAndRecovery() {
+        let manager = QuotaAlertManager()
+
+        func makeSnap(rem: Int) -> AgentUsageSnapshot {
+            AgentUsageSnapshot(
+                kind: .codex,
+                quotaTitle: "5小时限额",
+                resetText: "2小时后重置",
+                capsuleResetText: "2时重置",
+                remainingPercent: rem,
+                heroValueText: "\(rem)%",
+                heroSubLabel: "剩余",
+                quotaWindows: [QuotaWindow(id: "5h", label: "5小时限额", resetText: "2小时后重置", remainingPercent: rem, valueText: "\(rem)%")],
+                dayTokens: 0, monthTokens: 0, totalTokens: 0,
+                planName: "Plus", creditsLabel: "积分", creditsValue: "0", resetCountText: "1 个",
+                cost30dUSD: 0, cost1dUSD: 0, dailyCostSeries: [], heatmapCells: []
+            )
+        }
+
+        // First drop to 18% triggers warning once
+        let e1 = manager.evaluate(snapshots: [.codex: makeSnap(rem: 18)], enabledAgents: [.codex], warningThreshold: 20, criticalThreshold: 10)
+        XCTAssertEqual(e1.count, 1)
+        XCTAssertEqual(e1.first?.severity, .warning)
+
+        // Repeated poll at 17% does not spam
+        let e2 = manager.evaluate(snapshots: [.codex: makeSnap(rem: 17)], enabledAgents: [.codex], warningThreshold: 20, criticalThreshold: 10)
+        XCTAssertTrue(e2.isEmpty)
+
+        // Drop to 8% escalates to critical once
+        let e3 = manager.evaluate(snapshots: [.codex: makeSnap(rem: 8)], enabledAgents: [.codex], warningThreshold: 20, criticalThreshold: 10)
+        XCTAssertEqual(e3.count, 1)
+        XCTAssertEqual(e3.first?.severity, .critical)
+
+        // Recovery to 100% resets deduplication, so a future drop to 19% alerts again
+        _ = manager.evaluate(snapshots: [.codex: makeSnap(rem: 100)], enabledAgents: [.codex], warningThreshold: 20, criticalThreshold: 10)
+        let e4 = manager.evaluate(snapshots: [.codex: makeSnap(rem: 19)], enabledAgents: [.codex], warningThreshold: 20, criticalThreshold: 10)
+        XCTAssertEqual(e4.count, 1)
+        XCTAssertEqual(e4.first?.severity, .warning)
     }
 }

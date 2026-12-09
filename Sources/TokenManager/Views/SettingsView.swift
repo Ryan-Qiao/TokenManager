@@ -69,12 +69,48 @@ struct SettingsView: View {
                             Divider().overlay(Color.white.opacity(0.08))
 
                             HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("自动刷新频率")
+                                        .font(.system(size: 12.5, weight: .medium))
+                                        .foregroundStyle(.white)
+                                    Text("本地日志已开启实时监听，此处控制网络接口轮询间隔")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(.white.opacity(0.48))
+                                }
+                                Spacer()
+                                Picker("", selection: $appState.refreshIntervalMinutes) {
+                                    Text("每 5 分钟").tag(5)
+                                    Text("每 10 分钟").tag(10)
+                                    Text("每 30 分钟").tag(30)
+                                    Text("仅手动").tag(0)
+                                }
+                                .labelsHidden()
+                                .frame(width: 112)
+                            }
+
+                            Divider().overlay(Color.white.opacity(0.08))
+
+                            Toggle(isOn: $appState.lowQuotaAlertEnabled) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("低额度系统通知预警")
+                                        .font(.system(size: 12.5, weight: .medium))
+                                        .foregroundStyle(.white)
+                                    Text("剩余额度降至 ≤ \(appState.warningThresholdPercent)% / ≤ \(appState.criticalThresholdPercent)% 时推送 macOS 通知")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(.white.opacity(0.48))
+                                }
+                            }
+                            .toggleStyle(.switch)
+
+                            Divider().overlay(Color.white.opacity(0.08))
+
+                            HStack {
                                 Text("全局唤起快捷键")
-                                    .font(.system(size: 12, weight: .medium))
+                                    .font(.system(size: 12.5, weight: .medium))
                                     .foregroundStyle(.white)
                                 Spacer()
                                 Text("⌘ ⇧ U")
-                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                    .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 3)
                                     .background(Color.white.opacity(0.12))
@@ -141,14 +177,14 @@ struct SettingsView: View {
             }
 
             HStack {
-                Text("TokenManager v1.0 (M1) · Swift Native")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.42))
+                Text("TokenManager v1.0.0 · Swift Native")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.white.opacity(0.45))
                 Spacer()
                 Button("退出应用") {
                     NSApp.terminate(nil)
                 }
-                .font(.system(size: 11))
+                .font(.system(size: 11.5))
                 .foregroundStyle(.red.opacity(0.85))
                 .buttonStyle(.plain)
             }

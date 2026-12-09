@@ -60,5 +60,14 @@ PLIST
 echo "==> Ad-hoc signing $APP_BUNDLE..."
 codesign --force --deep --sign - "$APP_BUNDLE"
 
-echo "==> Done! Launch with:"
-echo "    open \"$APP_BUNDLE\""
+if [ "${1:-}" = "--install" ]; then
+    INSTALL_PATH="/Applications/$APP_NAME.app"
+    echo "==> Installing to $INSTALL_PATH..."
+    rm -rf "$INSTALL_PATH"
+    cp -R "$APP_BUNDLE" "$INSTALL_PATH"
+    echo "==> Installed! Launch with:"
+    echo "    open \"$INSTALL_PATH\""
+else
+    echo "==> Done! Launch with:"
+    echo "    open \"$APP_BUNDLE\""
+fi
